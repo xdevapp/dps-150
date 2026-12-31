@@ -94,6 +94,7 @@ All rows, in the order of the screen:
 | **Screen off after** | `Never`, 1, 2, 5, 10, 15, 30, 60 min | 5 min | see [Screen sleep](#screen-sleep) |
 | **Brightness** | 14 steps: 7, 14, 21, 29, 36, 43, 50, 57, 64, 71, 79, 86, 93, 100 % | 71 % | brightness of the backlight |
 | **Theme** | `Dark`, `Light` | `Dark` | colours of the screen |
+| **Language** | `English`, `Русский` | `English` | language of the screens, see [Language](#language) |
 | **USB-PD input** | DPS-150: 9, 12, 15, 20 V. DPS-150P: 9, 12, 20, 28 V | DPS-150: 20 V. DPS-150P: 28 V | see [USB-PD input](#usb-pd-input) |
 | **Calibration** | shows `Factory`, `User` or `None`; opens the list of calibrations | `Factory` | see [calibration.md](calibration.md) |
 | **Output off after** | `Never`, 1 min to 24 h | `Never` | see [auto-off.md](auto-off.md) |
@@ -113,6 +114,18 @@ All rows, in the order of the screen:
   device plays the sound at that setting.
 - `Off` in **Alarm volume** makes a fault and an auto off silent: only the screen tells you.
 - `Off` in **Key sound** removes the click.
+
+### Language
+
+The texts change while you turn the knob; **Back** restores the old language. The choice is kept after a power cut.
+Units, `CV`/`CC` and the names of the protections (`OVP`, `OCP` and so on) stay as they are, as do the commands for the PC.
+
+<table>
+<tr>
+<td><img src="../../images/150-russian.png" width="320" alt="Main screen in Russian with the output on: ВКЛ, CV, Уст. V, Уст. I"></td>
+<td><img src="../../images/150-russian-system.png" width="320" alt="System page in Russian with the row Язык Русский chosen"></td>
+</tr>
+</table>
 
 ### Brightness and theme
 

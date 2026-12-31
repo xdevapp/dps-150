@@ -1,4 +1,5 @@
 #include "screen_check.h"
+#include "lang.h"
 #include "fn_fonts.h"
 
 enum { KEY_ICON_HOME = 0, KEY_ICON_SWAP = 4 };
@@ -18,7 +19,7 @@ void screen_check(fn_ctx *c, void *state)
     fn_numval n;
     const fn_font_t *f = fn_li(c);
 
-    fn_title(c, "Board check", "hold Home: exit");
+    fn_title(c, T("Board check"), T("hold Home: exit"));
     for (int k = 0; k < 6; k++) {
         int x = 4 + 52 * k;
         fn_state st = s->held >> k & 1 ? FN_ST_PRESS : s->seen >> k & 1 ? FN_ST_ON : FN_ST_NORMAL;
@@ -30,19 +31,19 @@ void screen_check(fn_ctx *c, void *state)
     fn_fmt_fixed(&n, s->encoder, 5, 0, 1);
     n.neg = s->encoder < 0;
     fn_row_t r;
-    fn_row_init(&r, "Encoder");
+    fn_row_init(&r, T("Encoder"));
     r.num = &n; r.num_sign = 1;
     fn_row(c, FN_COL_X0, 72, FN_COL_FULL, &r);
     fn_fmt_fixed(&n, (int32_t)s->brightness, 2, 0, 1);
-    row(c, 96, "Brightness", 0, &n, 0);
+    row(c, 96, T("Brightness"), 0, &n, 0);
     fn_fmt_fixed(&n, s->v_set, 2, 2, 1); n.unit = "V";
-    row(c, 120, "Set voltage", 0, &n, -1);
+    row(c, 120, T("Set voltage"), 0, &n, -1);
     fn_fmt_fixed(&n, s->i_set, 1, 3, 1); n.unit = "A";
-    row(c, 144, "Set current", 0, &n, -1);
-    row(c, 168, "Calibration", s->cal_user ? "user" : s->page_ok ? "factory" : "none", 0, 0);
+    row(c, 144, T("Set current"), 0, &n, -1);
+    row(c, 168, T("Calibration"), s->cal_user ? T("user") : s->page_ok ? T("factory") : T("none"), 0, 0);
 
-    fn_chip(c, 4, 200, 100, 36, "OFF", FN_CHIP_INFO, 0);
-    fn_chip(c, 108, 200, 100, 36, s->port ? "USB: open" : "USB", s->port || s->usb ? FN_CHIP_OK : FN_CHIP_OFF, f);
+    fn_chip(c, 4, 200, 100, 36, T("OFF"), FN_CHIP_INFO, 0);
+    fn_chip(c, 108, 200, 100, 36, s->port ? T("USB: open") : "USB", s->port || s->usb ? FN_CHIP_OK : FN_CHIP_OFF, f);
     fn_fmt_fixed(&n, (int32_t)s->pd_volts, 2, 0, 1); n.unit = "V";
     fn_counter(c, 212, 200, 104, 36, "PD", &n, "V");
 }

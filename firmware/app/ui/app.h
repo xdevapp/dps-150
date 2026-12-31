@@ -9,7 +9,7 @@
 enum { K_HOME, K_M, K_LEFT, K_RIGHT, K_SWAP, K_RUN, K_COUNT };
 typedef enum { SCR_MAIN, SCR_LIST, SCR_CHOICE, SCR_CELLS, SCR_ASK, SCR_GRAPH, SCR_CHECK, SCR_STATS, SCR_CAL, SCR_CHARGE, SCR_PROGRAM } screen_t;
 enum { PAGE_POWER, PAGE_SYSTEM, PAGE_ABOUT, PAGE_COUNT };
-enum { SET_CLICK, SET_SOUND, SET_ALARM, SET_TONE, SET_SCREEN_OFF, SET_BRIGHT, SET_THEME, SET_PD, SET_CAL,
+enum { SET_CLICK, SET_SOUND, SET_ALARM, SET_TONE, SET_SCREEN_OFF, SET_BRIGHT, SET_THEME, SET_LANG, SET_PD, SET_CAL,
        SET_OFF_TIME, SET_OFF_CHARGE, SET_OFF_CURRENT, SET_FUSE,       /* auto off of the output */
        SET_RAMP,
 #if HAS_RANGES
@@ -67,7 +67,7 @@ typedef struct {
     bool note_stays, ground_due;                        /* note stays until the first key press; tell about PC ground as soon as the note row is free */
     uint32_t now;
     const char *note_text;
-    char ovp_text[24], vin_text[32], off_text[48];
+    char ovp_text[48], vin_text[64], off_text[80];
     bool vin_low, vin_told; uint8_t vin_count;           /* the setpoint is above what the input can give (the device only steps down) */
     bool fault, run_off;                                /* a fault is on the screen; this RUN press turned the output off */
     trip_t trip;

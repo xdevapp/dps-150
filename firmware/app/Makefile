@@ -25,6 +25,7 @@ FLASH150 ?= $(B)/flash150.bin
 P150_FLASH ?= $(B)/flash150p.bin
 REF := $(B)/ref/release/libdps_ref.a
 
+LOOK := -DFN_TEXT_CHECK=text_seen
 FN := -DFN_LEVEL=1 -I../fnui/include -I../fnui/fonts
 TESTS := $(B)/diff_power $(B)/diff_logic $(B)/diff_power-san $(B)/diff_logic-san
 HOST := $(WARN) -Wno-conversion -Wno-double-promotion $(FP) -Icore
@@ -36,7 +37,7 @@ test: $(TESTS:%=run-%) run-unit
 UNIT := $(CORE) $(wildcard ui/*.c ../fnui/src/*.c ../fnui/fonts/*.c)
 $(B)/unit: tests/unit.c $(wildcard tests/*.h) $(UNIT) $(wildcard core/*.h ui/*.h)
 	@mkdir -p $(B)
-	$(CC) -std=c11 -Wall -Wextra -Werror $(FP) -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Icore -Iui $(FN) $(UNIT) $< -lm -o $@
+	$(CC) -std=c11 -Wall -Wextra -Werror $(FP) -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Icore -Iui $(LOOK) $(FN) $(UNIT) $< -lm -o $@
 run-unit: $(B)/unit
 	$< $(B) $(firstword $(PAGES))
 emu: emu-settings emu-power
@@ -99,7 +100,7 @@ $(B)/arm150p/%.o: %.c $(wildcard core/*.h ui/*.h hw/*.h)
 	arm-none-eabi-gcc $(ARM) $(WARN) $(FP) $(INC) $(P150) -c $< -o $@
 $(B)/unit150p: tests/unit150p.c $(wildcard tests/*.h) $(UNIT) $(wildcard core/*.h ui/*.h)
 	@mkdir -p $(B)
-	$(CC) -std=c11 -Wall -Wextra -Werror $(FP) $(P150) $(UNIT150P_FLAGS) -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Icore -Iui $(FN) $(UNIT) $< -lm -o $@
+	$(CC) -std=c11 -Wall -Wextra -Werror $(FP) $(P150) $(UNIT150P_FLAGS) -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Icore -Iui $(LOOK) $(FN) $(UNIT) $< -lm -o $@
 run-unit150p: $(B)/unit150p $(P150_FLASH)
 	$< $(B) $(P150_FLASH)
 test150p: run-unit150p emu150p

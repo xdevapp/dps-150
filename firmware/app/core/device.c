@@ -27,7 +27,7 @@ void device_load(device_t *d, const uint8_t *page, const uint8_t *sector)
 #endif
         if (!extra_load(sector + EXTRA_OFFSET, &d->extra)) d->extra = EXTRA_DEFAULT;
         if (!charge_set_load(sector + CHARGE_SET_OFFSET, &d->charge_set)) d->charge_set = CHARGE_SET_DEFAULT;
-        if (!out_set_load(sector + OUT_SET_OFFSET, &d->out_set) || d->out_set.fuse >= FUSE_COUNT || d->out_set.ramp >= RAMP_COUNT) d->out_set = (out_set_t){ 0 };
+        if (!out_set_load(sector + OUT_SET_OFFSET, &d->out_set) || d->out_set.fuse >= FUSE_COUNT || d->out_set.ramp >= RAMP_COUNT || d->out_set.lang > 1) d->out_set = (out_set_t){ 0 };
         if (!cell_lim_load(sector + CELL_LIM_OFFSET, d->cell_lim)) memset(d->cell_lim, 0, sizeof d->cell_lim);
         if (!prog_set_load(sector + PROG_SET_OFFSET, &d->prog_set)) d->prog_set = PROG_SET_DEFAULT;
 #if HAS_RANGES

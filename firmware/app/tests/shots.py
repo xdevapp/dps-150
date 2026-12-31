@@ -36,6 +36,7 @@ SHOTS = {
     '150-program': 'g03_list', '150-program-edit': 'g02_edit', '150-cycles': 'g07_cycles', '150-program-on': 'g04_on', '150-program-pause': 'g05_pause',
     '150-cell-limits': 'm03_set',
     # settings
+    '150-russian': 'ru_p02_on_cv', '150-russian-system': 'l02_system',
     '150-system': 's06_system', '150-system-2': 's22_system_mid', '150-system-3': 's11_switches',
     '150p-system': 'p150_4', '150p-system-2': 'p150_pd_row',
     '150-brightness': 's07_brightness', '150-light': 's08_light', '150-main-light': 's09_main_light',

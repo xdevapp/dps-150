@@ -143,7 +143,8 @@ static void feed(float amps, int r, int n)
     while (n--) { now2 += 100; device_measure(&d, pin, now2); input_t in = { 0, 0, 0, 0, now2 }; app_step(&app2, &in); }
 }
 #include "shottest.h"
-static void shot(const char *dir, const char *name)
+#include "langtest.h"
+static void draw_to(const char *dir, const char *name)
 {
     static uint16_t full[320 * 240];
     fn_update(&u2, app_draw, &app2); memcpy(full, lcd, sizeof lcd); fn_frame(&u2, app_draw, &app2);
@@ -154,6 +155,9 @@ static void shot(const char *dir, const char *name)
     for (int k = 0; k < 320 * 240; k++) { unsigned v = lcd[k], r = v >> 11, g = v >> 5 & 63, b = v & 31; fputc((int)(r << 3 | r >> 2), f); fputc((int)(g << 2 | g >> 4), f); fputc((int)(b << 3 | b >> 2), f); }
     fclose(f);
 }
+static const char *shot_dir;
+static void draw_shot(const char *name) { draw_to(shot_dir, name); }
+static void shot(const char *dir, const char *name) { shot_dir = dir; IN_RUSSIAN(&d, &app2, name, draw_shot); }
 static void t_view(const char *dir)
 {
     static uint16_t strip[FN_STRIP_BYTES / 2]; static fn_op ops[360];
@@ -322,6 +326,7 @@ int main(int argc, char **argv)
     const uint8_t *page = hw_flash(STOCK_PAGE_ADDR);
     t_stock(page); t_range();
     starts = 0; t_device(page); starts = 0; t_screen(argv[1]); t_view(argv[1]); t_new(argv[1]); t_cal(argv[1]); t_autooff(argv[1]);
+    if (lang_bad) return printf("Russian: %d texts to correct\n", lang_bad), 1;
     printf("DPS-150P, pages, ranges, commands, screens: OK, checks: %lu; largest screenshot %u KB\n", n_checks, shot_max / 1024);
     return 0;
 }

@@ -172,7 +172,7 @@ More: [docs/use/calibration.md](docs/use/calibration.md).
 ### Settings
 
 Volumes of the key sound, the melodies and the alarm; five alarm sounds; brightness; screen sleep; a dark and a light
-theme; the USB-PD input voltage; switches for what may turn the output on: the **RUN** key, the PC. Settings are
+theme; English or Russian; the USB-PD input voltage; switches for what may turn the output on: the **RUN** key, the PC. Settings are
 kept in the firmware's own flash sector. More: [docs/use/settings.md](docs/use/settings.md).
 
 ### Control from a PC

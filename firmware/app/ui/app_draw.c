@@ -1,5 +1,6 @@
 /* Screens in the FNIRSI style. Only reads the state: the library calls app_draw several times per update. */
 #include "app.h"
+#include "lang.h"
 #include "fn_fonts.h"
 #include "fn_plot.h"
 #define X0 FN_COL_X0
@@ -9,9 +10,10 @@
 static void keys(fn_ctx *c, const app_t *a)
 {
     fn_hint h[5];
-    if (a->locked) { fn_wide_hint(c, "Keys locked", "hold RUN", &fn_icon_lock, &fn_icon_power); return; }
-    if (a->note) { fn_wide_hint(c, a->note_text, "", &fn_icon_power, 0); return; }
+    if (a->locked) { fn_wide_hint(c, T("Keys locked"), T("hold RUN"), &fn_icon_lock, &fn_icon_power); return; }
+    if (a->note) { fn_wide_hint(c, T(a->note_text), "", &fn_icon_power, 0); return; }
     app_hints(a, h);
+    for (int i = 0; i < 5; i++) { h[i].label = T(h[i].label); h[i].hold = T(h[i].hold); }
     int k = a->key >= 0 && a->key < 5 ? a->key : FN_HINT_NONE;
     bool held = a->hold && k >= 0 && h[k].hold;
     fn_hint_row(c, h, k, held ? k : FN_HINT_NONE, held ? a->hold : 0);
@@ -78,27 +80,27 @@ static void hms(char t[10], uint32_t s)
 static void fault_field(fn_ctx *c, const app_t *a, look_t l)
 {
     const trip_t *t = &a->trip;
-    char title[28], why[64];
+    char title[48], why[112];
     out_t o;
     fn_numval n;
     limit_item_t it = (limit_item_t)(fault_limit(t->fault));
     out_init(&o, title, sizeof title);
-    out_str(&o, t->fault == FAULT_HANG ? "Fault" : lim_name[it]); out_str(&o, ": output off");
+    out_str(&o, t->fault == FAULT_HANG ? T("Fault") : lim_name[it]); out_str(&o, T(": output off"));
     fn_text(c, fn_un(c), 12, 12, title, l.fg, l.bg, FN_LEFT);
     out_init(&o, why, sizeof why);
-    if (t->fault == FAULT_HANG) out_str(&o, "Measurement stopped");
-    else if (HAS_FAST_OCP && t->fault == FAULT_FAST_OCP) out_str(&o, "Fast current protection tripped");
-    else if (HAS_FAST_OCP && t->fault == FAULT_CC_LOST) out_str(&o, "Current limit does not hold");
-    else if (t->fault == FAULT_OTP && !t->temp_ok) out_str(&o, "Temperature sensor fault");
+    if (t->fault == FAULT_HANG) out_str(&o, T("Measurement stopped"));
+    else if (HAS_FAST_OCP && t->fault == FAULT_FAST_OCP) out_str(&o, T("Fast current protection tripped"));
+    else if (HAS_FAST_OCP && t->fault == FAULT_CC_LOST) out_str(&o, T("Current limit does not hold"));
+    else if (t->fault == FAULT_OTP && !t->temp_ok) out_str(&o, T("Temperature sensor fault"));
     else {
         const float was[LIM_COUNT] = { t->v, t->i, t->v * t->i, t->temp, t->vin };
         const int frac = it == LIM_OTP ? 1 : limit_format[it].frac_digits;
         fn_fmt_fixed(&n, (int32_t)(was[it] * (frac == 1 ? 10.0f : frac == 2 ? 100.0f : 1000.0f) + 0.5f), limit_format[it].int_digits, frac, 1); n.unit = lim_unit[it];
         fn_big(c, &fn_font_num55, 308, 52, &n, lim_unit[it], l.fg, l.fg, l.bg, 0);
-        if (t->fault == FAULT_LVP) out_str(&o, "Input ");
+        if (t->fault == FAULT_LVP) out_str(&o, T("Input "));
         out_float(&o, was[it], frac); out_ch(&o, ' '); out_str(&o, lim_unit[it]);
-        out_str(&o, it == LIM_LVP ? " is under the " : " is over the ");
-        out_float(&o, t->limit, limit_format[it].frac_digits); out_ch(&o, ' '); out_str(&o, lim_unit[it]); out_str(&o, " limit");
+        out_str(&o, it == LIM_LVP ? T(" is under the ") : T(" is over the "));
+        out_float(&o, t->limit, limit_format[it].frac_digits); out_ch(&o, ' '); out_str(&o, lim_unit[it]); out_str(&o, T(" limit"));
     }
     fn_fit(c, fn_tx(c), fn_lb(c), 12, 124, 32, why, l.fg, l.bg, 296, FN_LEFT);
 }
@@ -160,11 +162,11 @@ static void charge_field(fn_ctx *c, const app_t *a, look_t l)
         [CHG_TIMEOUT] = "Time limit reached", [CHG_NO_CURRENT] = "No battery, or it is full", [CHG_NO_INPUT] = "Input voltage is too low" };
     const charge_t *g = &a->d->charge;
     const charge_plan_t *p = &g->plan;
-    const char *kind = p->max_ah > 0.0f ? "NiMH" : p->sp.v_mv > 5000 ? "Lead" : p->sp.v_mv < 3800 ? "LiFePO4" : "Li-ion";
+    const char *kind = p->max_ah > 0.0f ? "NiMH" : p->sp.v_mv > 5000 ? T("Lead") : p->sp.v_mv < 3800 ? "LiFePO4" : "Li-ion";
     fn_numval n, in;
     char t[10];
     counter(&in, g->ah, "mAh", "Ah");
-    fn_text(c, fn_un(c), 12, 12, word[g->state], l.fg, l.bg, FN_LEFT);
+    fn_text(c, fn_un(c), 12, 12, T(word[g->state]), l.fg, l.bg, FN_LEFT);
     if (g->state == CHG_RUN) {
         big_readings(c, a, l);
         fn_text(c, fn_un(c), 12, 46, a->d->cc ? "CC" : "CV", l.fg, l.bg, FN_LEFT);
@@ -172,17 +174,17 @@ static void charge_field(fn_ctx *c, const app_t *a, look_t l)
         hms(t, g->ms / 1000u); fn_text(c, fn_tx(c), 12, 138, t, l.fg, l.bg, FN_LEFT);
     } else {
         fn_big(c, &fn_font_num55, 308, 32, &in, "mAh", l.fg, l.fg, l.bg, 0);
-        fn_text(c, fn_un(c), 12, 100, "Disconnect the battery", l.fg, l.bg, FN_LEFT);
-        fn_label(c, fn_tx(c), 12, 130, 24, why[g->state], l.fg, l.bg, FN_LEFT, 0);
+        fn_text(c, fn_un(c), 12, 100, T("Disconnect the battery"), l.fg, l.bg, FN_LEFT);
+        fn_label(c, fn_tx(c), 12, 130, 24, T(why[g->state]), l.fg, l.bg, FN_LEFT, 0);
         hms(t, g->ms / 1000u); fn_text(c, fn_tx(c), 308, 12, t, l.fg, l.bg, FN_RIGHT);
         fn_text(c, fn_tx(c), 224, 12, kind, l.fg, l.bg, FN_RIGHT);
     }
-    number(&n, p->sp.v_mv / 10u, 2, 2, "V"); cell(c, 0, ROW1, 158, ROW1_H, "Charge to", &n, 0, true);
+    number(&n, p->sp.v_mv / 10u, 2, 2, "V"); cell(c, 0, ROW1, 158, ROW1_H, T("Charge to"), &n, 0, true);
     if (p->max_ah > 0.0f) counter(&n, (double)p->max_ah, "mAh", "Ah"); else number(&n, (uint32_t)(p->cut_a * 1000.0f + 0.5f), 1, 3, "A");
-    cell(c, XH, ROW1, 158, ROW1_H, "Stop at", &n, 0, true);
+    cell(c, XH, ROW1, 158, ROW1_H, T("Stop at"), &n, 0, true);
     if (keys_shown(a)) { keys(c, a); return; }
-    cell(c, 0, FN_ROW_KEY_Y, 158, FN_ROW_KEY_H, "In", &in, 0, true);
-    hms(t, p->max_ms / 1000u); t[5] = 0; cell(c, XH, FN_ROW_KEY_Y, 158, FN_ROW_KEY_H, "Time limit", 0, t, true);
+    cell(c, 0, FN_ROW_KEY_Y, 158, FN_ROW_KEY_H, T("In"), &in, 0, true);
+    hms(t, p->max_ms / 1000u); t[5] = 0; cell(c, XH, FN_ROW_KEY_Y, 158, FN_ROW_KEY_H, T("Time limit"), 0, t, true);
 }
 
 static void main_screen(fn_ctx *c, const app_t *a)
@@ -190,7 +192,7 @@ static void main_screen(fn_ctx *c, const app_t *a)
     const device_t *d = a->d;
     const look_t l = look(a);
     fn_numval n;
-    char t[28];
+    char t[48];
     fn_fill(c, 0, 0, 320, FIELD_H, l.bg);
     if (a->fault) fault_field(c, a, l);
     else if (charge_shown(d)) { charge_field(c, a, l); return; }
@@ -198,15 +200,15 @@ static void main_screen(fn_ctx *c, const app_t *a)
         const prog_t *p = &d->prog;
         const fn_role word = d->on || p->run ? l.fg : FN_TEXT2;
         big_readings(c, a, l);
-        fn_text(c, fn_un(c), 12, 12, p->run ? p->live ? "ON" : "PAUSE" : d->on ? "ON" : "OFF", word, l.bg, FN_LEFT);
-        if (p->run ? d->on && p->live : d->on || a->vin_low) fn_text(c, fn_un(c), 12, 46, d->on && d->cc ? "CC" : a->vin_low && !p->run ? "Vin low" : "CV", d->on ? l.fg : FN_WARN, l.bg, FN_LEFT);
+        fn_text(c, fn_un(c), 12, 12, p->run ? p->live ? T("ON") : T("PAUSE") : d->on ? T("ON") : T("OFF"), word, l.bg, FN_LEFT);
+        if (p->run ? d->on && p->live : d->on || a->vin_low) fn_text(c, fn_un(c), 12, 46, d->on && d->cc ? "CC" : a->vin_low && !p->run ? T("Vin low") : "CV", d->on ? l.fg : FN_WARN, l.bg, FN_LEFT);
         for (int k = 0; k < 2 && d->has_limits; k++) {
             const limit_item_t it = k ? LIM_OCP : LIM_OVP;
             out_t o;
             out_init(&o, t, sizeof t);
             if (p->run) {
                 const uint32_t at = k ? p->round + 1u : p->at + 1u, of = k ? p->rounds : p->n;
-                out_str(&o, k ? "Run " : "Step "); out_u32(&o, at);
+                out_str(&o, k ? T("Run ") : T("Step ")); out_u32(&o, at);
                 if (of) { out_ch(&o, '/'); out_u32(&o, of); }
                 fn_text(c, fn_lb(c), 12, 84 + 22 * k, t, word, l.bg, FN_LEFT);
                 continue;
@@ -225,7 +227,7 @@ static void main_screen(fn_ctx *c, const app_t *a)
         const setpoints_t s = d->prog.run ? (setpoints_t){ d->prog.step[d->prog.at].mv, d->prog.i_ma } : d->sp;
         number(&n, k ? s.i_ma : s.v_mv / 10u, k ? 1 : 2, k ? 3 : 2, k ? "A" : "V");
         if (a->edit && focus) in_work(&n, a->digit);
-        fn_settile(c, k ? XH : 0, ROW1, 158, ROW1_H, k ? "I set" : "V set", &n, a->edit && focus ? FN_ST_EDIT : FN_ST_NORMAL);
+        fn_settile(c, k ? XH : 0, ROW1, 158, ROW1_H, k ? T("I set") : T("V set"), &n, a->edit && focus ? FN_ST_EDIT : FN_ST_NORMAL);
     }
     if (keys_shown(a)) { keys(c, a); return; }
 #if HAS_RANGES
@@ -247,26 +249,26 @@ static void charge_screen(fn_ctx *c, const app_t *a)
     const int hl = c->z->row;
     charge_plan_t p = { 0 };
     (void)charge_choice(a->d, &p);
-    head(c, a, "Charge a battery", "");
+    head(c, a, T("Charge a battery"), "");
     fn_tile(c, X0, FN_ROW_TITLE, FN_COL_FULL, LIST_ROWS * hl, FN_ZONE1);
     for (int i = 0; i < LIST_ROWS; i++) {
         fn_row_t r;
         fn_numval n;
-        char t[24];
+        char t[48];
         out_t o;
         out_init(&o, t, sizeof t);
-        fn_row_init(&r, label[i]);
+        fn_row_init(&r, T(label[i]));
         r.st = i == a->charge_row ? FN_ST_SEL : i == CHG_ROW_CELLS && s->type != CHG_NIMH ? FN_ST_OFF : FN_ST_NORMAL;
-        if (i == CHG_ROW_TYPE) out_str(&o, charge_profile[s->type].name);
+        if (i == CHG_ROW_TYPE) out_str(&o, T(charge_profile[s->type].name));
         else if (i == CHG_ROW_BATTERY) { number(&n, battery_mah[s->battery], 5, 0, "mAh"); r.num = &n; }
         else if (i == CHG_ROW_RATE) { out_float(&o, (float)charge_profile[s->type].rate[s->rate] / 1000.0f, 1); out_ch(&o, 'C'); }
         else if (i == CHG_ROW_CELLS) out_u32(&o, s->type == CHG_NIMH ? s->cells : 1u);
         else if (i == CHG_ROWS) { number(&n, p.sp.i_ma, 1, 3, "A"); r.num = &n; }
-        else { out_float(&o, (float)p.max_ms / 3600000.0f, 1); out_str(&o, " h"); }
+        else { out_float(&o, (float)p.max_ms / 3600000.0f, 1); out_str(&o, T(" h")); }
         if (!r.num) r.value = t;
         fn_row(c, X0, FN_ROW_TITLE + hl * i, FN_COL_FULL, &r);
     }
-    fn_label(c, fn_lb(c), 12, FN_ROW_TITLE + LIST_ROWS * hl, 26, s->type == CHG_NIMH ? "Start with empty cells: it stops by charge" : s->type >= CHG_PB_6V ? "Ventilate the room. No float charge afterwards" : "One cell only. Check the polarity",
+    fn_label(c, fn_lb(c), 12, FN_ROW_TITLE + LIST_ROWS * hl, 26, s->type == CHG_NIMH ? T("Start with empty cells: it stops by charge") : s->type >= CHG_PB_6V ? T("Ventilate the room. No float charge afterwards") : T("One cell only. Check the polarity"),
              FN_WARN, FN_BG, FN_LEFT, 0);
     keys(c, a);
 }
@@ -276,50 +278,50 @@ static void prog_screen(fn_ctx *c, const app_t *a)
 {
     const prog_set_t *s = &a->d->prog_set;
     const int hl = c->z->row, total = prog_rows(a->d), first = a->prog_first, wl = FN_COL_FULL - (total > LIST_ROWS ? FN_GAP : 0);
-    head(c, a, "Program", "");
+    head(c, a, T("Program"), "");
     fn_tile(c, X0, FN_ROW_TITLE, wl, LIST_ROWS * hl, FN_ZONE1);
     for (int i = first; i < total && i < first + LIST_ROWS; i++) {
         const bool here = i == a->prog_row, edit = a->edit && here;
         fn_row_t r;
         fn_numval n;
-        char t[24];
+        char t[48];
         out_t o;
         out_init(&o, t, sizeof t);
         fn_row_init(&r, t);
         r.num = &n;
         if (here) r.st = FN_ST_SEL;
-        if (i == PRG_KIND) { r.label = "Kind"; r.num = 0; r.value = s->cycles ? "On-off cycles" : "List of steps"; }
+        if (i == PRG_KIND) { r.label = T("Kind"); r.num = 0; r.value = s->cycles ? T("On-off cycles") : T("List of steps"); }
         else if (i == PRG_TIMES) {
             const uint16_t k = s->cycles ? s->count : s->repeat;
-            r.label = "Repeat";
-            if (k || edit) number(&n, k, 4, 0, "\xC3\x97"); else { r.num = 0; r.value = "Until stopped"; }
-        } else if (s->cycles) { r.label = i == PRG_ON ? "On for" : "Off for"; number(&n, i == PRG_ON ? s->on_ds : s->off_ds, 4, 1, "s"); }
+            r.label = T("Repeat");
+            if (k || edit) number(&n, k, 4, 0, "\xC3\x97"); else { r.num = 0; r.value = T("Until stopped"); }
+        } else if (s->cycles) { r.label = i == PRG_ON ? T("On for") : T("Off for"); number(&n, i == PRG_ON ? s->on_ds : s->off_ds, 4, 1, T("s")); }
         else {
             const uint16_t cv = s->step[i - PRG_REST].cv, ds = s->step[i - PRG_REST].ds;
             const bool time = edit && a->field;                     /* the number at the right is the one being edited */
             out_u32(&o, (uint32_t)(i - PRG_REST + 1)); out_str(&o, ".  ");
-            if (!ds && !edit) { r.num = 0; r.value = "Not used"; }
-            else if (time) { out_float(&o, (float)cv / 100.0f, 2); out_str(&o, " V for"); number(&n, ds, 4, 1, "s"); }
-            else { out_float(&o, (float)ds / 10.0f, 1); out_str(&o, " s"); number(&n, cv, 2, 2, "V"); if (!cv && !edit) { r.num = 0; r.value = "Output off"; } }
+            if (!ds && !edit) { r.num = 0; r.value = T("Not used"); }
+            else if (time) { out_float(&o, (float)cv / 100.0f, 2); out_str(&o, T(" V for")); number(&n, ds, 4, 1, T("s")); }
+            else { out_float(&o, (float)ds / 10.0f, 1); out_str(&o, T(" s")); number(&n, cv, 2, 2, "V"); if (!cv && !edit) { r.num = 0; r.value = T("Output off"); } }
         }
         if (edit) in_work(&n, a->digit);
         fn_row(c, X0, FN_ROW_TITLE + hl * (i - first), wl, &r);
     }
     if (total > LIST_ROWS) fn_scroll(c, X0 + FN_COL_FULL, FN_ROW_TITLE, LIST_ROWS * hl, first, LIST_ROWS, total, FN_BG);
-    fn_label(c, fn_lb(c), 12, FN_ROW_TITLE + LIST_ROWS * hl, 26, s->cycles ? "V and I as set on the main screen" : "Current as set on the main screen", FN_TEXT2, FN_BG, FN_LEFT, 0);
+    fn_label(c, fn_lb(c), 12, FN_ROW_TITLE + LIST_ROWS * hl, 26, s->cycles ? T("V and I as set on the main screen") : T("Current as set on the main screen"), FN_TEXT2, FN_BG, FN_LEFT, 0);
     keys(c, a);
 }
 
 static void ask(fn_ctx *c, const app_t *a)
 {
     const fn_font_t *lb = fn_lb(c);
-    char t[80], m[10] = "Load M1?";
+    char t[160], m[28];
     out_t o;
     main_screen(c, a);
-    m[6] = (char)('1' + a->cell);
+    out_init(&o, m, sizeof m); out_str(&o, T("Load M")); out_u32(&o, a->cell + 1u); out_ch(&o, '?');
     out_init(&o, t, sizeof t);
-    out_str(&o, "The output is on: it goes from "); out_float(&o, setpoint_volts(a->d->sp), 2);
-    out_str(&o, " V to "); out_float(&o, setpoint_volts(a->d->presets[a->cell]), 2); out_str(&o, " V at once.");
+    out_str(&o, T("The output is on: it goes from ")); out_float(&o, setpoint_volts(a->d->sp), 2);
+    out_str(&o, T(" V to ")); out_float(&o, setpoint_volts(a->d->presets[a->cell]), 2); out_str(&o, T(" V at once."));
     fn_fill(c, X0, 68, FN_COL_FULL, 128, FN_ZONE2);
     fn_text(c, fn_tx(c), 16, 84, m, FN_TEXT, FN_ZONE2, FN_LEFT);
     fn_para(c, lb, 16, 116, FN_COL_FULL - 24, t, FN_TEXT2, FN_ZONE2, 3, 0);
@@ -336,7 +338,7 @@ static void graph(fn_ctx *c, const app_t *a)
     fn_numfmt nf;
     const look_t l = look(a);
     fn_fill(c, 0, 0, 68, FN_ROW_TOP + FN_ROW_CHIP, l.bg); fn_fill(c, 72, 0, 248, FN_ROW_TOP + FN_ROW_CHIP, FN_ZONE1);
-    fn_label(c, fn_un(c), 34, FN_ROW_TOP, FN_ROW_CHIP - FN_ROW_TOP, a->d->on ? "ON" : "OFF", l.fg, l.bg, FN_CENTER, 0);
+    fn_label(c, fn_un(c), 34, FN_ROW_TOP, FN_ROW_CHIP - FN_ROW_TOP, a->d->on ? T("ON") : T("OFF"), l.fg, l.bg, FN_CENTER, 0);
     for (int ch = 0; ch < 2; ch++) {
         int ints = ch ? 1 : 2, frac = ch ? 3 : 2;
         if (back < g->count) fn_fmt_fixed(&n, (ch ? g->i : g->v)[graph_index(g, back)], ints, frac, 1); else fn_fmt_dashes(&n, 4, ints);
@@ -388,20 +390,20 @@ static void list(fn_ctx *c, const app_t *a)
     for (int i = 0; i < PAGE_COUNT; i++) {
         int x = X0 + i * (w + FN_GAP);
         if (i == a->page) fn_fill(c, x, FN_ROW_TOP, w, FN_ROW_TAB, FN_BG);     /* the open tab continues into the list */
-        fn_label(c, fn_tx(c), x + w / 2, FN_ROW_TOP, FN_ROW_TAB - FN_GAP, page[i], i == a->page ? FN_TEXT : l.fg, i == a->page ? FN_BG : l.bg, FN_CENTER, 0);
+        fn_label(c, fn_tx(c), x + w / 2, FN_ROW_TOP, FN_ROW_TAB - FN_GAP, T(page[i]), i == a->page ? FN_TEXT : l.fg, i == a->page ? FN_BG : l.bg, FN_CENTER, 0);
     }
     fn_tile(c, X0, y0, wl, LIST_ROWS * hl, FN_ZONE1);
     for (int i = first; i < total && i < first + LIST_ROWS; i++) {
         fn_row_t r;
         fn_numval n;
-        char t[28];
+        char t[48];
         out_t o;
         out_init(&o, t, sizeof t);
         fn_row_init(&r, "");
         if (a->page != PAGE_ABOUT && i == f) r.st = FN_ST_SEL;
         if (a->page == PAGE_POWER) {
             const num_format_t *m = &limit_format[i];
-            r.label = lim_long[i];
+            r.label = T(lim_long[i]);
             if (d->has_limits) number(&n, limit_units((limit_item_t)i, a->edit ? &a->work : &d->limits), m->int_digits, m->frac_digits, lim_unit[i]);
             else { fn_fmt_dashes(&n, m->int_digits + m->frac_digits, m->int_digits); n.unit = lim_unit[i]; }
             if (a->edit && i == f) in_work(&n, a->digit);
@@ -409,16 +411,16 @@ static void list(fn_ctx *c, const app_t *a)
         } else if (a->page == PAGE_SYSTEM) {
             int k = setting_get(d, i);
             r.label = setting_name(i);
-            if (i == SET_CAL) out_str(&o, d->cal_user ? "User" : d->has_cal ? "Factory" : "None"); else if (i >= SET_OFF_TIME && i <= SET_OFF_CURRENT) off_limit_text(d, i, &o); else setting_text(i, k, &o);
+            if (i == SET_CAL) out_str(&o, d->cal_user ? T("User") : d->has_cal ? T("Factory") : T("None")); else if (i >= SET_OFF_TIME && i <= SET_OFF_CURRENT) off_limit_text(d, i, &o); else setting_text(i, k, &o);
             if (setting_is_switch(i)) { r.toggle = (uint8_t)(1 + k); r.toggle_word = t; } else r.value = t;
         } else {
             static const char *const about[6] = { "Model", "Firmware", "Serial", "Calibration", "Input", "Temperature" };
             uint32_t uid[3];
-            r.label = about[i];
+            r.label = T(about[i]);
             if (i == 0) out_str(&o, MODEL_NAME);
             else if (i == 1) out_str(&o, FW_VERSION);
             else if (i == 2) { hw_uid(uid); for (int k = 0; k < 3; k++) out_hex(&o, uid[k], 8); }
-            else if (i == 3) out_str(&o, d->cal_user ? "User" : d->has_cal ? "Factory" : "None");
+            else if (i == 3) out_str(&o, d->cal_user ? T("User") : d->has_cal ? T("Factory") : T("None"));
             else {
                 bool ok = d->measured && (i == 4 || d->temp_ok);
                 float v = i == 4 ? d->v_in : d->temp;
@@ -437,7 +439,7 @@ static void list(fn_ctx *c, const app_t *a)
 static void choice(fn_ctx *c, const app_t *a)
 {
     int item = a->focus[PAGE_SYSTEM], total = setting_count(item), n = total < LIST_ROWS ? total : LIST_ROWS, hl = c->z->row, y0 = FN_ROW_TITLE;
-    char t[24];
+    char t[48];
     out_t o;
     out_init(&o, t, sizeof t);
     out_u32(&o, a->option + 1u); out_ch(&o, '/'); out_u32(&o, (uint32_t)total);
@@ -478,7 +480,7 @@ static void load_text(const app_t *a, out_t *o)
     const int32_t v = a->calm[0].shown, i = a->calm[1].shown;
     if (!a->d->on || a->d->ramping || !a->calm[0].started || !a->calm[1].started || i < 5 || v < 5) return;
     const float r = (float)v / 100.0f / ((float)i / scale);
-    out_str(o, "Load ");
+    out_str(o, T("Load "));
     if (r < 999.5f) out_float(o, r, r < 9.995f ? 2 : r < 99.95f ? 1 : 0); else out_float(o, r / 1000.0f, r < 9995.0f ? 2 : r < 99950.0f ? 1 : 0);
     out_str(o, r < 999.5f ? " \xCE\xA9" : " k\xCE\xA9");
 }
@@ -489,33 +491,33 @@ static void stats(fn_ctx *c, const app_t *a)
     const uint32_t mah = battery_mah[d->extra.battery < BATTERY_COUNT ? d->extra.battery : 0];
     const double avg = d->on_ms ? d->ah * 3600000.0 / (double)d->on_ms : 0.0, hours = avg > 5e-8 ? (double)mah / 1000.0 / avg : 0.0;
     const int hl = c->z->row;
-    char t[24] = "";
+    char t[48] = "";
     out_t o;
     out_init(&o, t, sizeof t);
     load_text(a, &o);
-    head(c, a, "Statistics", t);
+    head(c, a, T("Statistics"), t);
     fn_tile(c, X0, FN_ROW_TITLE, FN_COL_FULL, 6 * hl + 2 * FN_GAP, FN_ZONE1);
     for (int i = 0; i < 6; i++) {
         fn_row_t r;
         fn_numval n;
-        fn_row_init(&r, label[i]);
+        fn_row_init(&r, T(label[i]));
         if (i == 4) r.st = FN_ST_SEL;
-        fn_fmt_dashes(&n, 4, 3); n.unit = i < 3 ? "A" : "h";
+        fn_fmt_dashes(&n, 4, 3); n.unit = i < 3 ? "A" : T("h");
         if (i == 0 && d->has_min) amps(&n, d->i_min, LEAST(min_range));
         else if (i == 1 && d->has_max) amps(&n, avg, d->has_min ? LEAST(min_range) : LEAST(max_range));
         else if (i == 2 && d->has_max) amps(&n, d->i_max, LEAST(max_range));
         else if (i == 3) {
             uint32_t s = d->on_ms / 1000u;
-            if (s < 6000u) number(&n, s / 6u, 3, 1, "min"); else number(&n, s / 360u, 4, 1, "h");
+            if (s < 6000u) number(&n, s / 6u, 3, 1, T("min")); else number(&n, s / 360u, 4, 1, T("h"));
         } else if (i == 4) number(&n, mah, 5, 0, "mAh");
         else if (i == 5 && hours > 0.0) {
-            if (hours < 1.0) number(&n, (uint32_t)(hours * 600.0 + 0.5), 3, 1, "min");
-            else if (hours < 100.0) number(&n, (uint32_t)(hours * 10.0 + 0.5), 3, 1, "h");
-            else if (hours < 24.0 * 1000.0) number(&n, (uint32_t)(hours / 2.4 + 0.5), 3, 1, "days");
-            else if (hours < 8766.0 * 100.0) number(&n, (uint32_t)(hours / 876.6 + 0.5), 3, 1, "years");
-            else { fn_fmt_ol(&n, 4); n.unit = "years"; }
+            if (hours < 1.0) number(&n, (uint32_t)(hours * 600.0 + 0.5), 3, 1, T("min"));
+            else if (hours < 100.0) number(&n, (uint32_t)(hours * 10.0 + 0.5), 3, 1, T("h"));
+            else if (hours < 24.0 * 1000.0) number(&n, (uint32_t)(hours / 2.4 + 0.5), 3, 1, T("days"));
+            else if (hours < 8766.0 * 100.0) number(&n, (uint32_t)(hours / 876.6 + 0.5), 3, 1, T("years"));
+            else { fn_fmt_ol(&n, 4); n.unit = T("years"); }
         }
-        r.num = &n; r.num_unit_w = (int16_t)fn_text_width(fn_li(c), "years");
+        r.num = &n; r.num_unit_w = (int16_t)fn_text_width(fn_li(c), T("years"));
         fn_row(c, X0, FN_ROW_TITLE + FN_GAP + hl * i, FN_COL_FULL, &r);
     }
     keys(c, a);
@@ -534,52 +536,52 @@ static void cal_screen(fn_ctx *c, const app_t *a)
     const caljob_t *j = &d->job;
     const fn_font_t *lb = fn_lb(c);
     const int pad = c->z->pad;
-    char t[96];
+    char t[192];
     out_t o;
     fn_numval n;
     out_init(&o, t, sizeof t);
     if (a->cal_kind == CAL_RESTORE) {
-        head(c, a, "Restore factory", "");
+        head(c, a, T("Restore factory"), "");
         fn_tile(c, X0, FN_ROW_TITLE, FN_COL_FULL, 128, FN_ZONE1);
-        fn_para(c, lb, X0 + pad, FN_ROW_TITLE + 14, FN_COL_FULL - 2 * pad, "Your own calibration is erased. The factory table was never changed and is used again.", FN_TEXT, FN_ZONE1, 5, 0);
+        fn_para(c, lb, X0 + pad, FN_ROW_TITLE + 14, FN_COL_FULL - 2 * pad, T("Your own calibration is erased. The factory table was never changed and is used again."), FN_TEXT, FN_ZONE1, 5, 0);
         keys(c, a);
         return;
     }
     const cal_format_t *f = &cal_format[a->cal_kind];
     if (caljob_active(j)) { out_u32(&o, j->step + 1u); out_ch(&o, '/'); out_u32(&o, j->count); }
-    head(c, a, title[a->cal_kind], t);
+    head(c, a, T(title[a->cal_kind]), t);
     if (!caljob_active(j)) {
         fn_tile(c, X0, FN_ROW_TITLE, FN_COL_FULL, 152, FN_ZONE1);
         out_init(&o, t, sizeof t);
         const char *s = t;
-        if (j->state == CALJ_IDLE) s = how[a->cal_kind];
+        if (j->state == CALJ_IDLE) s = T(how[a->cal_kind]);
         else if (j->state == CALJ_RESULT) {
-            out_str(&o, "Done. Largest error was "); out_float(&o, j->worst * (a->cal_kind == CALJ_MA ? 1e3f : a->cal_kind == CALJ_UA ? 1e6f : 1.0f), f->frac);
+            out_str(&o, T("Done. Largest error was ")); out_float(&o, j->worst * (a->cal_kind == CALJ_MA ? 1e3f : a->cal_kind == CALJ_UA ? 1e6f : 1.0f), f->frac);
             out_ch(&o, ' '); out_str(&o, f->unit); out_ch(&o, '.');
             const setpoints_t top = j->plan[j->count - 1];
-            if (a->cal_kind == CALJ_VOLT) { out_str(&o, " Calibrated up to "); out_float(&o, setpoint_volts(top), 1); out_str(&o, " V."); }
-            else if (a->cal_kind == CALJ_AMP) { out_str(&o, " Calibrated up to "); out_float(&o, setpoint_amps(top), 1); out_str(&o, " A."); }
-        } else s = j->state == CALJ_REJECTED ? "Rejected: the values differ too much from the present calibration. Check the meter and try again." : "Stopped: the output or the input voltage changed. Nothing was saved.";
+            if (a->cal_kind == CALJ_VOLT) { out_str(&o, T(" Calibrated up to ")); out_float(&o, setpoint_volts(top), 1); out_str(&o, " V."); }
+            else if (a->cal_kind == CALJ_AMP) { out_str(&o, T(" Calibrated up to ")); out_float(&o, setpoint_amps(top), 1); out_str(&o, " A."); }
+        } else s = j->state == CALJ_REJECTED ? T("Rejected: the values differ too much from the present calibration. Check the meter and try again.") : T("Stopped: the output or the input voltage changed. Nothing was saved.");
         fn_para(c, lb, X0 + pad, FN_ROW_TITLE + 14, FN_COL_FULL - 2 * pad, s, FN_TEXT, FN_ZONE1, 6, 0);
         keys(c, a);
         return;
     }
     fn_tile(c, X0, FN_ROW_TITLE, FN_COL_FULL, 84, FN_ZONE1);
-    fn_text(c, lb, X0 + pad, FN_ROW_TITLE + 10, j->state == CALJ_ENTRY ? "Meter shows" : "Wait", FN_TEXT2, FN_ZONE1, FN_LEFT);
+    fn_text(c, lb, X0 + pad, FN_ROW_TITLE + 10, j->state == CALJ_ENTRY ? T("Meter shows") : T("Wait"), FN_TEXT2, FN_ZONE1, FN_LEFT);
     if (j->state == CALJ_ENTRY) { fn_fmt_fixed(&n, j->entry, f->ints, f->frac, 1); in_work(&n, a->digit); } else fn_fmt_dashes(&n, f->ints + f->frac, f->ints);
     n.unit = f->unit;
     fn_big(c, 0, X0 + FN_COL_FULL - pad, FN_ROW_TITLE + 32, &n, "mA", j->state == CALJ_ENTRY ? FN_TEXT : FN_TEXT_OFF, FN_TEXT2, FN_ZONE1, 0);
     fn_tile(c, X0, FN_ROW_TITLE + 88, FN_COL_FULL, 2 * c->z->row + 2 * FN_GAP, FN_ZONE1);
     for (int i = 0; i < 2; i++) {
         fn_row_t r;
-        fn_row_init(&r, i ? "This unit shows" : "Set");
+        fn_row_init(&r, i ? T("This unit shows") : T("Set"));
         if (i) { if (j->state == CALJ_ENTRY) fn_fmt_fixed(&n, j->entry0, f->ints, f->frac, 1); else fn_fmt_dashes(&n, f->ints + f->frac, f->ints); n.unit = f->unit; }
         else if (a->cal_kind == CALJ_AMP || a->cal_kind == CALJ_MA) number(&n, j->plan[j->step].i_ma, 1, 3, "A");
         else number(&n, j->plan[j->step].v_mv / 10u, 2, 2, "V");
         r.num = &n; r.num_unit_w = (int16_t)fn_text_width(fn_li(c), "mA");
         fn_row(c, X0, FN_ROW_TITLE + 88 + FN_GAP + c->z->row * i, FN_COL_FULL, &r);
     }
-    if (j->state == CALJ_SETTLE && j->n == 0) fn_text(c, lb, X0 + pad, FN_ROW_TITLE + 88 + 2 * c->z->row + 2 * FN_GAP + 8, d->cc ? "Output is overloaded: check the wiring" : a->cal_kind == CALJ_AMP || a->cal_kind == CALJ_MA ? "No current: is the ammeter connected?" : "Waiting for the output", FN_TEXT2, FN_BG, FN_LEFT);
+    if (j->state == CALJ_SETTLE && j->n == 0) fn_text(c, lb, X0 + pad, FN_ROW_TITLE + 88 + 2 * c->z->row + 2 * FN_GAP + 8, d->cc ? T("Output is overloaded: check the wiring") : a->cal_kind == CALJ_AMP || a->cal_kind == CALJ_MA ? T("No current: is the ammeter connected?") : T("Waiting for the output"), FN_TEXT2, FN_BG, FN_LEFT);
     keys(c, a);
 }
 
@@ -590,7 +592,7 @@ static void cells(fn_ctx *c, const app_t *a)
     const int hl = c->z->row, pad = c->z->pad, y0 = FN_ROW_TITLE, wc = 60, ht = N_PRESETS * hl + 2 * FN_GAP, xp = X0 + wc + FN_GAP, wp = FN_COL_FULL - wc - FN_GAP, xr = xp + wp - 12, xn = xr - 76;
     char name[3] = "M1";
     fn_numval v;
-    head(c, a, "Memory", "");
+    head(c, a, T("Memory"), "");
     fn_tile(c, X0, y0, wc, ht, FN_ZONE1);
     for (int i = 0; i < N_PRESETS; i++) {
         fn_row_t r;
@@ -602,14 +604,14 @@ static void cells(fn_ctx *c, const app_t *a)
     }
     fn_tile(c, xp, y0, wp, ht, FN_ZONE1);
     name[1] = (char)('1' + a->cell);
-    fn_label(c, lb, xn, y0 + FN_GAP, hl, "Now", FN_TEXT2, FN_ZONE1, FN_RIGHT, 0);
+    fn_label(c, lb, xn, y0 + FN_GAP, hl, T("Now"), FN_TEXT2, FN_ZONE1, FN_RIGHT, 0);
     fn_label(c, lb, xr, y0 + FN_GAP, hl, name, FN_TEXT, FN_ZONE1, FN_RIGHT, 0);
     for (int i = 0; i < 2; i++) {
         int y = y0 + FN_GAP + hl * (i + 1), frac = i ? 3 : 2, ints = i ? 1 : 2;
         const setpoints_t *m = &d->presets[a->cell];
         uint32_t now = i ? d->sp.i_ma : d->sp.v_mv / 10u, mem = i ? m->i_ma : m->v_mv / 10u;
         fn_numfmt nf;
-        fn_label(c, lb, xp + pad, y, hl, i ? "I set" : "V set", FN_TEXT2, FN_ZONE1, FN_LEFT, f);
+        fn_label(c, lb, xp + pad, y, hl, i ? T("I set") : T("V set"), FN_TEXT2, FN_ZONE1, FN_LEFT, f);
         fn_numfmt_init(&nf, f, FN_TEXT2, FN_ZONE1);
         number(&v, now, ints, frac, 0); fn_num(c, &nf, xn, fn_ty(f, y, hl), &v);
         nf.col = now != mem || a->edit ? FN_TEXT : FN_TEXT2;
@@ -631,11 +633,12 @@ static void cells(fn_ctx *c, const app_t *a)
         if (edit) in_work(&v, a->digit);
         fn_num(c, &nf, xr, fn_ty(f, y, hl), &v);
     }
-    fn_para(c, lb, xp + pad, y0 + FN_GAP + hl * 5 + 4, wp - 2 * pad, a->edit && a->field >= EDIT_OVP ? "Zero: Load leaves it as it is." : "Nothing changes before Load.", FN_TEXT2, FN_ZONE1, 1, 0);
+    fn_para(c, lb, xp + pad, y0 + FN_GAP + hl * 5 + 4, wp - 2 * pad, a->edit && a->field >= EDIT_OVP ? T("Zero: Load leaves it as it is.") : T("Nothing changes before Load."), FN_TEXT2, FN_ZONE1, 1, 0);
     keys(c, a);
     if (a->toast) {
-        char t[12] = "M1: saved";
-        t[1] = name[1];
+        char t[32];
+        out_t o;
+        out_init(&o, t, sizeof t); out_str(&o, name); out_str(&o, T(": saved"));
         fn_toast(c, X0, FN_ROW_KEY_Y - 40, FN_COL_FULL, 36, t);
     }
 }
@@ -643,6 +646,7 @@ static void cells(fn_ctx *c, const app_t *a)
 void app_draw(fn_ctx *c, void *app)
 {
     const app_t *a = app;
+    ui_lang = a->d->out_set.lang;
     switch (a->screen) {
     case SCR_MAIN: main_screen(c, a); break;
     case SCR_LIST: list(c, a); break;

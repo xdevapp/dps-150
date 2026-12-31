@@ -61,7 +61,7 @@ typedef struct { uint8_t type, rate, battery, cells; } charge_set_t;    /* charg
 /* Behaviour of the output; one more block of its own. "DPSO", data, CRC-32. Zeros: off */
 #define OUT_SET_OFFSET (CHARGE_SET_OFFSET + CHARGE_SET_LEN)
 #define OUT_SET_LEN 12u
-typedef struct { uint8_t fuse, ramp, spare[2]; } out_set_t;             /* indexes into fuse_ms and ramp_ms in device.c */
+typedef struct { uint8_t fuse, ramp, lang, spare; } out_set_t;          /* lang: of the screens; indexes into fuse_ms and ramp_ms in device.c */
 void out_set_store(const out_set_t *s, uint8_t out[OUT_SET_LEN]);
 bool out_set_load(const uint8_t *b, out_set_t *s);
 /* The memory cells' own limits: 0 = loading the cell leaves the limit as it is. "DPSL", data, CRC-32 */

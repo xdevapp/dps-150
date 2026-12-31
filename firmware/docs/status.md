@@ -37,6 +37,7 @@ measurement.
 | Return to the factory calibration; the factory table is never written | yes | yes | [calibration](use/calibration.md) |
 | USB-PD input voltage | 9, 12, 15, 20 V | 9, 12, 20, 28 V | [settings](use/settings.md) |
 | Sound volumes, five alarm sounds, brightness, screen sleep, dark and light theme | yes | yes | [settings](use/settings.md) |
+| Screens in English or Russian | yes | yes | [settings](use/settings.md#language) |
 | Switches: **RUN** may turn the output on; the PC may turn it on; the PC may turn it off | yes | yes | [settings](use/settings.md) |
 | About page and board check | yes | yes | [settings](use/settings.md) |
 | Settings kept in the firmware's own flash sector; setpoints saved also while the output is on | yes | yes | [settings](use/settings.md) |

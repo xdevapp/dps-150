@@ -1,4 +1,5 @@
 #include "app.h"
+#include "lang.h"
 #include "fn_fonts.h"
 #include "fn_plot.h"
 #include <math.h>
@@ -36,7 +37,7 @@ static const struct { const char *name; uint8_t count; } setting[SET_COUNT] = {
     [SET_CLICK] = { "Key sound", VOLUME_STEP_COUNT }, [SET_SOUND] = { "Melody volume", VOLUME_STEP_COUNT },
     [SET_ALARM] = { "Alarm volume", VOLUME_STEP_COUNT }, [SET_TONE] = { "Alarm sound", COUNT(tones) },
     [SET_SCREEN_OFF] = { "Screen off after", COUNT(off_min) }, [SET_BRIGHT] = { "Brightness", BRIGHTNESS_MAX },
-    [SET_THEME] = { "Theme", 2 }, [SET_PD] = { "USB-PD input", COUNT(pd_volts) }, [SET_CAL] = { "Calibration", CAL_KINDS + 1 },
+    [SET_THEME] = { "Theme", 2 }, [SET_LANG] = { "Language", LANG_COUNT }, [SET_PD] = { "USB-PD input", COUNT(pd_volts) }, [SET_CAL] = { "Calibration", CAL_KINDS + 1 },
     [SET_OFF_TIME] = { "Output off after", COUNT(out_min) }, [SET_OFF_CHARGE] = { "Output off at", BATTERY_COUNT + 1 },
     [SET_OFF_CURRENT] = { "Output off below", COUNT(out_ma) },
     [SET_FUSE] = { "Fuse: off at I limit", FUSE_COUNT }, [SET_RAMP] = { "Soft start", RAMP_COUNT },
@@ -46,7 +47,7 @@ static const struct { const char *name; uint8_t count; } setting[SET_COUNT] = {
     [SET_RUN_ON] = { "RUN key turns output on", 2 }, [SET_PC_ON] = { "PC may turn output on", 2 }, [SET_PC_OFF] = { "PC may turn output off", 2 },
 };
 int setting_count(int item) { return setting[item].count; }
-const char *setting_name(int item) { return setting[item].name; }
+const char *setting_name(int item) { return T(setting[item].name); }
 bool setting_is_switch(int item) { return item >= SET_RUN_ON; }
 
 int setting_get(const device_t *d, int item)
@@ -62,6 +63,7 @@ int setting_get(const device_t *d, int item)
         return best;
     case SET_BRIGHT: return d->brightness - 1;
     case SET_THEME: return d->light;
+    case SET_LANG: return d->out_set.lang;
     case SET_PD:
         for (int i = 0; i < COUNT(pd_volts); i++) if (d->pd_volts == pd_volts[i]) best = i;
         return best;
@@ -86,18 +88,18 @@ void off_limit_text(const device_t *d, int item, out_t *o)
 {
     if (item == SET_OFF_TIME) {
         uint32_t t = d->off_limit.ms / 1000u;
-        if (!d->off_limit.ms) out_str(o, "Never");
-        else if (t >= 3600u && t % 1800u == 0) { out_u32(o, t / 3600u); out_str(o, t % 3600u ? ".5 h" : " h"); }
-        else if (t >= 60u && t % 60u == 0) { out_u32(o, t / 60u); out_str(o, " min"); }
-        else { out_u32(o, t); out_str(o, " s"); }
+        if (!d->off_limit.ms) out_str(o, T("Never"));
+        else if (t >= 3600u && t % 1800u == 0) { out_u32(o, t / 3600u); out_str(o, t % 3600u ? T(".5 h") : T(" h")); }
+        else if (t >= 60u && t % 60u == 0) { out_u32(o, t / 60u); out_str(o, T(" min")); }
+        else { out_u32(o, t); out_str(o, T(" s")); }
     } else if (item == SET_OFF_CHARGE) {
         uint32_t q = (uint32_t)(d->off_limit.ah * 1000.0f + 0.5f);
-        if (!(d->off_limit.ah > 0.0f)) out_str(o, "Never");
+        if (!(d->off_limit.ah > 0.0f)) out_str(o, T("Never"));
         else if (q >= 10000u && q % 1000u == 0) { out_u32(o, q / 1000u); out_str(o, " Ah"); }
         else { out_u32(o, q); out_str(o, " mAh"); }
     } else {
         uint32_t i = (uint32_t)(d->off_limit.amps * 1e6f + 0.5f);
-        if (!(d->off_limit.amps > 0.0f)) out_str(o, "Never");
+        if (!(d->off_limit.amps > 0.0f)) out_str(o, T("Never"));
         else if (i < 1000u) { out_u32(o, i); out_str(o, " \xC2\xB5" "A"); }
         else if (i % 1000000u == 0) { out_u32(o, i / 1000000u); out_str(o, " A"); }
         else { out_u32(o, (i + 500u) / 1000u); out_str(o, " mA"); }
@@ -129,6 +131,7 @@ static void setting_set(device_t *d, int item, int k, bool preview)
     case SET_SCREEN_OFF: d->auto_off_min = off_min[k]; break;
     case SET_BRIGHT: d->brightness = (uint8_t)(k + 1); break;
     case SET_THEME: d->light = k; break;
+    case SET_LANG: d->out_set.lang = ui_lang = (uint8_t)k; break;
     case SET_PD: if (!preview) { d->pd_volts = pd_volts[k]; hw_pd_request(d->pd_volts); } break;
 #if HAS_RANGES
     case SET_RANGE: d->a_only = k; break;
@@ -152,32 +155,33 @@ void setting_text(int item, int k, out_t *o)
 {
     switch (item) {
     case SET_CLICK: case SET_SOUND: case SET_ALARM:
-        if (!volume_steps[k]) { out_str(o, "Off"); break; }
+        if (!volume_steps[k]) { out_str(o, T("Off")); break; }
         out_u32(o, volume_steps[k]); out_str(o, " %"); break;
-    case SET_TONE: out_str(o, tone_name[k]); break;
+    case SET_TONE: out_str(o, T(tone_name[k])); break;
     case SET_SCREEN_OFF:
-        if (!off_min[k]) { out_str(o, "Never"); break; }
-        out_u32(o, off_min[k]); out_str(o, " min"); break;
+        if (!off_min[k]) { out_str(o, T("Never")); break; }
+        out_u32(o, off_min[k]); out_str(o, T(" min")); break;
     case SET_BRIGHT: out_u32(o, (uint32_t)((k + 1) * 100 + BRIGHTNESS_MAX / 2) / BRIGHTNESS_MAX); out_str(o, " %"); break;
-    case SET_THEME: out_str(o, k ? "Light" : "Dark"); break;
+    case SET_THEME: out_str(o, k ? T("Light") : T("Dark")); break;
+    case SET_LANG: out_str(o, k ? "Русский" : "English"); break;
     case SET_PD: out_u32(o, pd_volts[k]); out_str(o, " V"); break;
 #if HAS_RANGES
-    case SET_RANGE: out_str(o, k ? "A only" : "Auto"); break;
-    case SET_ZERO: out_str(o, k ? "Measured" : "Factory"); break;
+    case SET_RANGE: out_str(o, k ? T("A only") : T("Auto")); break;
+    case SET_ZERO: out_str(o, k ? T("Measured") : T("Factory")); break;
 #endif
-    case SET_CAL: out_str(o, k == CAL_RESTORE ? "Restore factory" : k == CALJ_VOLT ? "Voltage" : k == CALJ_AMP ? "Current" : k == CALJ_MA ? "Current, mA range" : "Current, \xC2\xB5" "A range"); break;
+    case SET_CAL: out_str(o, k == CAL_RESTORE ? T("Restore factory") : k == CALJ_VOLT ? T("Voltage") : k == CALJ_AMP ? T("Current") : k == CALJ_MA ? T("Current, mA range") : T("Current, \xC2\xB5" "A range")); break;
     case SET_OFF_TIME:
-        if (!k) { out_str(o, "Never"); break; }
-        if (out_min[k] < 60) { out_u32(o, out_min[k]); out_str(o, " min"); break; }
-        out_u32(o, out_min[k] / 60u); if (out_min[k] % 60u) out_str(o, ".5"); out_str(o, " h"); break;
-    case SET_OFF_CHARGE: if (!k) { out_str(o, "Never"); break; } if (battery_mah[k - 1] < 10000) { out_u32(o, battery_mah[k - 1]); out_str(o, " mAh"); } else { out_u32(o, battery_mah[k - 1] / 1000u); out_str(o, " Ah"); } break;
-    case SET_OFF_CURRENT: if (!k) { out_str(o, "Never"); break; } if (out_ma[k] < 1000) { out_u32(o, out_ma[k]); out_str(o, " mA"); } else { out_u32(o, out_ma[k] / 1000u); out_str(o, " A"); } break;
+        if (!k) { out_str(o, T("Never")); break; }
+        if (out_min[k] < 60) { out_u32(o, out_min[k]); out_str(o, T(" min")); break; }
+        out_u32(o, out_min[k] / 60u); if (out_min[k] % 60u) out_str(o, ".5"); out_str(o, T(" h")); break;
+    case SET_OFF_CHARGE: if (!k) { out_str(o, T("Never")); break; } if (battery_mah[k - 1] < 10000) { out_u32(o, battery_mah[k - 1]); out_str(o, " mAh"); } else { out_u32(o, battery_mah[k - 1] / 1000u); out_str(o, " Ah"); } break;
+    case SET_OFF_CURRENT: if (!k) { out_str(o, T("Never")); break; } if (out_ma[k] < 1000) { out_u32(o, out_ma[k]); out_str(o, " mA"); } else { out_u32(o, out_ma[k] / 1000u); out_str(o, " A"); } break;
     case SET_FUSE: case SET_RAMP: {
         const uint32_t ms = item == SET_FUSE ? fuse_ms[k] : ramp_ms[k];
-        if (!ms) { out_str(o, "Off"); break; }
-        out_float(o, (float)ms / 1000.0f, ms % 1000u ? 1 : 0); out_str(o, " s"); break;
+        if (!ms) { out_str(o, T("Off")); break; }
+        out_float(o, (float)ms / 1000.0f, ms % 1000u ? 1 : 0); out_str(o, T(" s")); break;
     }
-    default: out_str(o, k ? "On" : "Off"); break;
+    default: out_str(o, k ? T("On") : T("Off")); break;
     }
 }
 
@@ -419,23 +423,23 @@ static void off_told(app_t *a, bool reached)
     device_t *d = a->d;
     out_t o;
     out_init(&o, a->off_text, sizeof a->off_text);
-    if (reached && d->off_reason == AUTO_LINK) out_str(&o, "PC link lost: output off");
-    else if (reached && d->off_reason == AUTO_FUSE) out_str(&o, "Fuse: current limit reached");
-    else if (reached && d->off_reason == AUTO_PROGRAM) out_str(&o, "Program finished");
-    else if (reached && d->off_reason == AUTO_NO_START) out_str(&o, "Program: output did not start");
+    if (reached && d->off_reason == AUTO_LINK) out_str(&o, T("PC link lost: output off"));
+    else if (reached && d->off_reason == AUTO_FUSE) out_str(&o, T("Fuse: current limit reached"));
+    else if (reached && d->off_reason == AUTO_PROGRAM) out_str(&o, T("Program finished"));
+    else if (reached && d->off_reason == AUTO_NO_START) out_str(&o, T("Program: output did not start"));
     else {
         const bool on[3] = { d->off_limit.ms != 0, d->off_limit.ah > 0.0f, d->off_limit.amps > 0.0f };
         bool any = false;
-        out_str(&o, reached ? "Auto off: " : "Off: ");
+        out_str(&o, reached ? T("Auto off: ") : T("Off: "));
         for (int k = 0; k < 3; k++) {
             if (reached ? d->off_reason != AUTO_TIME + k : !on[k]) continue;
             if (any) out_str(&o, ", ");
-            if (k == 2) out_str(&o, reached ? "below " : "<");
+            if (k == 2) out_str(&o, reached ? T("below ") : "<");
             off_limit_text(d, SET_OFF_TIME + k, &o);
             any = true;
         }
         if (!any) return;
-        if (reached && d->off_reason != AUTO_CURRENT) out_str(&o, d->off_reason == AUTO_TIME ? " passed" : " reached");
+        if (reached && d->off_reason != AUTO_CURRENT) out_str(&o, d->off_reason == AUTO_TIME ? T(" passed") : T(" reached"));
     }
     note(a, a->off_text, 4000);
     a->note_stays = reached;
@@ -468,7 +472,7 @@ static void vin_check(app_t *a)                     /* explained once, on the ma
     if (!a->vin_low || a->vin_told || a->screen != SCR_MAIN || a->edit || a->fault || a->locked || a->asleep || a->note) return;
     out_t o;
     out_init(&o, a->vin_text, sizeof a->vin_text);
-    out_str(&o, "Input "); out_float(&o, a->d->v_in, 1); out_str(&o, " V limits the output");
+    out_str(&o, T("Input ")); out_float(&o, a->d->v_in, 1); out_str(&o, T(" V limits the output"));
     a->vin_told = true;
     note(a, a->vin_text, 4000);
 }
@@ -478,7 +482,7 @@ static void ovp_told(app_t *a)                      /* a protection has moved by
     if (!a->d->ovp_moved || a->screen != SCR_MAIN || a->edit || a->fault || a->locked || a->asleep || a->note) return;
     out_t o;
     out_init(&o, a->ovp_text, sizeof a->ovp_text);
-    out_str(&o, "OVP raised to "); out_float(&o, a->d->limits.ovp_v, 2); out_str(&o, " V");
+    out_str(&o, T("OVP raised to ")); out_float(&o, a->d->limits.ovp_v, 2); out_str(&o, " V");
     a->d->ovp_moved = false;
     note(a, a->ovp_text, 4000);
 }
@@ -692,6 +696,7 @@ static void turn(app_t *a, int32_t n)
 
 void app_init(app_t *a, device_t *d, uint32_t now)
 {
+    ui_lang = d->out_set.lang;
     memset(a, 0, sizeof *a);
 #if HAS_RANGES
     a->i_view = RANGE_A; a->p_view = 4;

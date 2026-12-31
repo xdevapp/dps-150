@@ -29,8 +29,8 @@ static void t_auto(void)
     at_run(0.2f, 50); at_run(0.01f, 80); at_run(0.2f, 3); at_run(0.01f, 80); CHECK(AT_ON, "a dip shorter than 10 s"); at_run(0.01f, 40); CHECK(!AT_ON && !strcmp(AT_APP.note_text, "Auto off: below 50 mA"), "off by current: %s", AT_APP.note_text); at_shot("auto_current");
     /* all three together: the first one to trigger wins; calibration is not switched off */
     at_set(SET_OFF_TIME, "1.5 h"); at_set(SET_OFF_CHARGE, "5000 mAh"); at_set(SET_OFF_CURRENT, "500 mA"); at_start(); at_run(0.05f, 3); CHECK(!strcmp(AT_APP.note_text, "Off: 1.5 h, 5000 mAh, <500 mA"), "%s", AT_APP.note_text); at_shot("auto_all"); at_stop();
-    for (int i = 1; i < setting_count(SET_OFF_TIME); i++) for (int q = 1; q < setting_count(SET_OFF_CHARGE); q++) for (int m = 1; m < setting_count(SET_OFF_CURRENT); m++) {     /* every combination fits the line */
-        char t[64]; out_t o; out_init(&o, t, sizeof t); out_str(&o, "Off: "); setting_text(SET_OFF_TIME, i, &o); out_str(&o, ", "); setting_text(SET_OFF_CHARGE, q, &o); out_str(&o, ", <"); setting_text(SET_OFF_CURRENT, m, &o);
+    for (ui_lang = 0; ui_lang < LANG_COUNT; ui_lang++) for (int i = 1; i < setting_count(SET_OFF_TIME); i++) for (int q = 1; q < setting_count(SET_OFF_CHARGE); q++) for (int m = 1; m < setting_count(SET_OFF_CURRENT); m++) {     /* every combination fits the line */
+        char t[64]; out_t o; out_init(&o, t, sizeof t); out_str(&o, T("Off: ")); setting_text(SET_OFF_TIME, i, &o); out_str(&o, ", "); setting_text(SET_OFF_CHARGE, q, &o); out_str(&o, ", <"); setting_text(SET_OFF_CURRENT, m, &o);
         CHECK(o.n < sizeof AT_APP.off_text && 35 + fn_text_width(&fn_font_text17, t) <= 312, "width of %s", t);
     }
     at_set(SET_OFF_TIME, "1 min"); at_start(); at_run(0.05f, 620); CHECK(!AT_ON, "the first of three triggers"); at_key(K_LEFT);

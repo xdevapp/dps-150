@@ -107,6 +107,9 @@ int fn_text_n(fn_ctx *c, const fn_font_t *f, int x, int y, const char *s, int nb
     if (bg >= FN_NROLE) bg = FN_BG;
     end = s + nbytes; w = text_width_n(f, s, end);
     if (align == FN_RIGHT) x -= w; else if (align == FN_CENTER) x -= w / 2;
+#ifdef FN_TEXT_CHECK
+    { extern void FN_TEXT_CHECK(int, int, int, int, const char *, int); FN_TEXT_CHECK(x, y, w, f->cap, s, nbytes); }     /* the unit checks look for texts that do not fit */
+#endif
     base = y + f->cap; bgc = c->col[bg]; fgc = c->col[fg];
     tab = f->bits == FN_GLYPH_BITS ? fn_pair_table(c, bg, fg) : 0;
     if (!tab && !c->pass) c->st_fallback++;

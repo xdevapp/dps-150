@@ -243,8 +243,10 @@ static void wheel(int n) { step(0, n); }
 static void idle(int ms) { for (int i = 0; i < ms / 10; i++) step(0, 0); }
 
 #include "shottest.h"
-#define SHOT(name) do { same_picture(name); ppm(shots, name); shot_check(&ua, &app, lcd[0]); } while (0)
 static const char *shots;
+#include "langtest.h"
+static void draw_shot(const char *name) { same_picture(name); ppm(shots, name); }
+#define SHOT(name) do { IN_RUSSIAN(&d, &app, name, draw_shot); shot_check(&ua, &app, lcd[0]); } while (0)
 static uint32_t box_sum(void) { same_picture("box"); return crc32((const uint8_t *)&lcd[0][132 * 320], 64 * 320 * 2); }
 static void trip_now(fault_t f) { pw_on = false; pw_trip = (trip_t){ (uint8_t)f, f != FAULT_HANG, f == FAULT_OVP ? 30.12f : f == FAULT_OPP ? 29.9f : 12.0f, f == FAULT_OCP ? 5.012f : f == FAULT_OPP ? 5.03f : 0.632f, 4.8f, 81.25f, f >= FAULT_OVP && f <= FAULT_LVP ? limit_get((limit_item_t)(f - FAULT_OVP), &d.limits) : 0 }; }
 static void t_power(void)
@@ -330,6 +332,35 @@ static void t_fuse(void)
 }
 
 #define LIMU(it) limit_units(it, &d.limits)
+/* The language: English by default, chosen in the menu, kept after a restart; every row and note in Russian */
+static void t_language(void)
+{
+    static const char *const notes[] = { "Busy: press RUN to stop", "Turn the output off first", "No calibration: output disabled", "Set a voltage and a time first", "Output did not start",
+        "RUN key may not turn output on", "Input voltage is too low", "Battery voltage is too high", "Turn output on without load", "Zeroing: keep the load off", "Current zero is set", "Zero failed: load connected?",
+        "Factory calibration is back", "Factory calibration not found", "Calibration saved", "Calibration was not saved", "Cannot start: check input, limits", "Hold Start to charge", "Hold Start to run the program",
+        "PC ground: current may read low", "PC ground may bypass CC", "PC link lost: output off", "Fuse: current limit reached", "Program finished", "Program: output did not start" };
+    CHECK(d.out_set.lang == LANG_EN, "English by default");
+    pick(SET_LANG, 1); CHECK(ui_lang == LANG_RU, "preview"); draw_shot("l01_choice"); key(K_HOME); idle(20); CHECK(d.out_set.lang == LANG_EN && ui_lang == LANG_EN, "Back");
+    pick(SET_LANG, 1); key(K_SWAP); CHECK(d.out_set.lang == LANG_RU, "chosen"); idle(5000); device_flush(&d);
+    static device_t other; static uint8_t page[STOCK_PAGE_LEN]; memset(page, 0xFF, sizeof page); device_load(&other, page, sector); CHECK(other.out_set.lang == LANG_RU, "kept after a restart");
+    draw_shot("l02_system"); CHECK(!strcmp(T("Theme"), "Тема") && !strcmp(T("M1"), "M1"), "-");
+    for (unsigned k = 0; k < sizeof notes / sizeof *notes; k++) { const char *s = T(notes[k]); CHECK(s != notes[k] && !in_english(s), "translated: %s", notes[k]); if (35 + fn_text_width(&fn_font_text17, s) > 312) { printf("note \"%s\": %d\n", s, 35 + fn_text_width(&fn_font_text17, s)); lang_bad++; } }
+    char name[32];
+    for (int i = 0; i < SET_COUNT; i++) {
+        while (app.screen != SCR_LIST) key(K_HOME);
+        wheel(-99); wheel(i); step(0, 0); snprintf(name, sizeof name, "row%d", i); SHOT(name);
+        if (!setting_is_switch(i) && i != SET_CAL) { key(K_SWAP); snprintf(name, sizeof name, "row%d_open", i); int was = app.option; for (int k = 0; k < setting_count(i); k++) { app.option = (uint8_t)k; SHOT(name); } app.option = (uint8_t)was; key(K_HOME); }
+    }
+    while (app.screen != SCR_MAIN) key(K_HOME);
+    vin = 30; load = 1e9f; idle(3000); key(K_RIGHT); CHECK(app.screen == SCR_CHARGE, "charging"); charge_set_t cs = d.charge_set;
+    for (int k = 0; k < CHG_COUNT; k++) { d.charge_set.type = (uint8_t)k; d.charge_set.rate = 0; snprintf(name, sizeof name, "charge%d", k); SHOT(name); }
+    d.charge_set = cs; key(K_HOME);
+    /* notes that are put together from parts */
+    float ovp = d.limits.ovp_v; limit_set(LIM_OVP, &d.limits, 5); d.sp.v_mv = 12000; device_ovp_follow(&d); idle(20); CHECK(!strcmp(app.note_text, "OVP поднят до 13.00 V"), "%s", app.note_text); SHOT("l03_ovp"); idle(4100); limit_set(LIM_OVP, &d.limits, ovp);
+    vin = 11; idle(2500); CHECK(!strcmp(app.note_text, "Вход 11.0 V ограничивает выход"), "%s", app.note_text); SHOT("l04_vin"); vin = 30; idle(5000);
+    d.off_limit.ms = 1000; key(K_RUN); idle(1500); CHECK(!pw_on && !strcmp(app.note_text, "Автовыкл.: 1 с прошло"), "%s", app.note_text); SHOT("l05_auto"); d.off_limit.ms = 0; key(K_LEFT); while (app.screen != SCR_MAIN) key(K_HOME);
+    d.out_set.lang = LANG_EN; d.save_pending = true; idle(300);
+}
 /* Limits of the memory cells; the program: steps, cycles, every way it can end */
 static void digits(int value, int n, int from)      /* types a number: the digit `from` is chosen at first */
 {
@@ -494,6 +525,7 @@ static void t_app(const char *dir, const uint8_t *page)
     t_fuse();
     t_cells();
     t_program();
+    t_language();
     t_charge_ui(page);
     idle(5000);
     d.auto_off_min = 1; idle(59000 - 5000); CHECK(!app.asleep, "too early to sleep"); idle(8000); CHECK(app.asleep && !app_backlight(&app), "asleep"); key(K_HOME); CHECK(!app.asleep && app.screen == SCR_MAIN, "the key only wakes"); idle(100);
@@ -556,5 +588,6 @@ int main(int argc, char **argv)
     if (!f || fread(page, 1, sizeof page, f) != sizeof page) return puts("unit DIR PAGE"), 2;
     fclose(f);
     t_fmt(); t_device(page); t_fnirsi(page); t_charge(page); t_app(argv[1], page); t_cal(argv[1], page); t_autooff(argv[1], page);
+    if (lang_bad) return printf("Russian: %d texts to correct\n", lang_bad), 1;
     printf("commands and screens: OK, checks: %lu\n", n_checks);
 }

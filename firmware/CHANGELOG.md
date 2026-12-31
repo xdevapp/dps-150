@@ -10,6 +10,7 @@ are in [release/](release/README.md).
 - Program: up to 8 voltages, each for its own time, repeated as many times as needed.
 - On-off cycles with their own on and off times, for relays and for power-cycling a device.
 - A memory cell can carry its own OVP and OCP. Cells without them work as before.
+- Russian screens: **Menu** > **System** > **Language**. English by default.
 - The statistics show the resistance of the load. With a timer set, the main screen shows the time that is left.
 - Compared with 0.4.2 also: charging of batteries, the factory USB protocol, OVP that follows the voltage, status-colour
   screens, screen sleep with the output on.
