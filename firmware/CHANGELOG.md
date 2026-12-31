@@ -1,0 +1,67 @@
+# What does each version contain?
+
+For someone who takes a prebuilt file or updates. Each entry lists what the firmware of that version does. The files
+are in [release/](release/README.md).
+
+## 0.4.2
+
+Firmware for the DPS-150 (`DPS-150.bin`) and the DPS-150P (`DPS-150P.bin`), the Python library `pc/dps.py` and the MCP
+server `pc/dps_mcp.py`.
+
+### Screen and keys
+
+- Main screen with voltage, current and power, the state `ON`/`OFF` and `CV`/`CC`/`Vin`, setpoints, limits, time,
+  charge and energy.
+- Setpoints up to 30 V and 5.1 A, edited digit by digit with the knob.
+- Memory cells M1–M6: load, save, edit.
+- Key lock. **RUN** turns the output off at the moment of the press, also when the keys are locked.
+- Key labels on the screen; hold actions with a progress bar.
+- Dark and light theme, 14 brightness steps, screen sleep.
+
+### Protections
+
+- Limits for overvoltage, overcurrent, overpower, overheat and input undervoltage, checked every 5 ms on any screen.
+- Output off when the measurements stop for 50 ms or the main loop stops for 2 s.
+- DPS-150P: hardware overcurrent protection whose threshold follows the overcurrent limit, when that limit is below
+  5.100 A; output off when the current limit does not hold.
+- Fault screen that names the limit and the value that crossed it.
+- The voltage setpoint falls no faster than 50 V/s.
+
+### Graph and statistics
+
+- Graph of voltage and current over 2, 4 or 8 minutes, with a cursor.
+- Counters of charge and energy.
+- Statistics: minimum, average and maximum current, time, and how long a battery of 40 mAh to 50 Ah lasts.
+
+### Auto off
+
+- Output off after a time (1 min to 24 h), at a charge (40 mAh to 50 Ah), or below a current (DPS-150: from 5 mA;
+  DPS-150P: from 1 mA; up to 1 A).
+
+### Current ranges (DPS-150P)
+
+- Ranges µA, mA and A, switched automatically; readings in the unit of the range.
+- **Current range**: `Auto` or `A only`. **Current zero**: `Factory` or `Measured`.
+
+### Calibration
+
+- Calibration on the screen with a multimeter: voltage and current; on the DPS-150P also the mA and µA ranges.
+- Your own calibration is kept in the firmware's own flash sector. The factory table is never written;
+  **Restore factory** returns to it.
+
+### Settings
+
+- Key sound, melody volume, alarm volume, five alarm sounds.
+- USB-PD input voltage: 9, 12, 15 or 20 V on the DPS-150; 9, 12, 20 or 28 V on the DPS-150P.
+- Switches for what may turn the output on and off: the **RUN** key, the PC.
+- About page and board check.
+
+### PC
+
+- USB serial port with SCPI text commands; USB ID `2E3C:5740`, manufacturer string `dps150c`.
+- Commands for setpoints, output, limits, measurements, statistics, auto off, calibration, sound, USB-PD and saving.
+- `OUTP:REAS?` tells why the output is off. `OUTP:WATC` turns the output off when the PC goes silent.
+- `MEAS:STRE ON` sends 10 measurements per second. `SYST:SCR?` sends a screenshot.
+- DPS-150: `SYST:BOOT` opens the factory bootloader.
+- Python library `pc/dps.py`.
+- MCP server `pc/dps_mcp.py` with nine tools; a human sets the limits and confirms every switch-on.

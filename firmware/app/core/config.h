@@ -1,0 +1,71 @@
+/* This firmware's settings in the flash sector SECTOR_ADDR. Format compatible with opendps150 v0.2.1 (versions 1..5):
+ * "DPSC", u16 version, u16 length, data, u32 CRC-32. Never write to the factory sectors. */
+#ifndef CONFIG_H
+#define CONFIG_H
+#include <stddef.h>
+#include "setpoint.h"
+#include "stock.h"
+#include "range.h"
+
+#define CONFIG_VERSION 5
+#define CONFIG_RECORD_LEN 476u
+#define AUTO_OFF_DEFAULT_MIN 5
+
+typedef struct {
+    calibration_t cal;
+    setpoints_t setpoint;
+    uint32_t pd_volts;                      /* one of PD_LEVELS */
+    uint32_t flags;
+    bool has_presets;
+    setpoints_t presets[N_PRESETS];
+    bool has_vin_cal[VIN_LEVEL_COUNT];
+    volt_cal_t vin_cal[VIN_LEVEL_COUNT];
+    bool has_limits;                        /* false: limits come from the factory page */
+    limits_t limits;
+    uint8_t brightness;                     /* 1..14, 0 = default */
+    uint16_t auto_off_min;                  /* 0 = never */
+} config_t;
+
+typedef enum { CONFIG_OK, CONFIG_NO_RECORD, CONFIG_BAD_VERSION, CONFIG_BAD_CRC } config_result_t;
+config_result_t config_load(const uint8_t *b, size_t len, config_t *out);
+void config_store(const config_t *c, uint8_t out[CONFIG_RECORD_LEN]);
+uint32_t crc32(const uint8_t *data, size_t len);
+
+/* flags: 0 always means the default behaviour */
+typedef struct { bool key_on, usb_on, usb_off; } output_policy_t;
+output_policy_t policy_from_flags(uint32_t flags);
+uint32_t policy_to_flags(output_policy_t p, uint32_t flags);
+static inline uint8_t ui_from_flags(uint32_t f) { return (f >> 8) & 0xF; }
+static inline uint32_t ui_to_flags(uint32_t f, uint8_t ui) { return (f & ~0xF00u) | (ui & 0xFu) << 8; }
+#define FLAG_NO_USB_GROUND_NOTICE (1u << 19)
+
+#define VOLUME_STEP_COUNT 10
+extern const uint8_t volume_steps[VOLUME_STEP_COUNT];
+int volume_index(uint8_t v);
+typedef struct { uint8_t volume, click, alarm, alarm_tone; } sound_t;
+sound_t sound_from_flags(uint32_t flags);
+uint32_t sound_to_flags(sound_t s, uint32_t flags);
+
+/* Extra block after the main record, in the same sector, so the opendps150 record format stays unchanged. "DPSR", data, CRC-32 */
+#define EXTRA_OFFSET 0x200u
+/* battery and off_*: indexes into the tables in ui/app.c (off_*: 0 = never) */
+typedef struct { float zero_ua, zero_ma; uint8_t battery, off_time, off_charge, off_current; linear_t i_ua, i_ma; } extra_t;
+/* zero offset, A; battery capacity index; own calibration of the low ranges, k = 0: factory. Zero offsets and k,d pairs: DPS-150P only */
+#define EXTRA_DEFAULT (extra_t){ .battery = 7 }                         /* 1000 mAh */
+#define EXTRA_LEN (4u + 28u + 4u)
+void extra_store(const extra_t *e, uint8_t out[EXTRA_LEN]);
+bool low_range_ok(const linear_t *l, bool ma);              /* 100..400 µA/V or 10..40 mA/V; offset within the same bound as the zero offset */
+bool extra_load(const uint8_t *b, extra_t *e);
+#if HAS_RANGES
+#define UI_LIGHT 1u
+#define UI_A_ONLY 2u
+#endif
+
+/* Setpoint journal after the record: appended without erasing, so it works with the output on. */
+#define JOURNAL_OFFSET 0x400u
+#define JOURNAL_END 0x800u
+#define JOURNAL_ENTRY 8u
+void journal_entry(setpoints_t s, uint8_t out[JOURNAL_ENTRY]);
+/* Last valid setpoint (true if there is one) and the offset of free space in the sector (0 = full). */
+bool journal_scan(const uint8_t *area, size_t len, setpoints_t *last, uint32_t *free_off);
+#endif

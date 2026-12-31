@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 250" width="640" height="250" role="img" aria-label="Debug header row: P3 with GND, RX, TX and P2 with VDD, CLK, DIO, GND">
+<style>text{font-family:Helvetica,Arial,sans-serif;fill:#1f2328}.t{font-size:17px;font-weight:bold}.h{font-size:14px;font-weight:bold}.s{font-size:13px}.n{font-size:12px;fill:#57606a}.m{font-family:Menlo,Consolas,monospace;font-size:12px}</style>
+<rect width="640" height="250" rx="8" fill="#f6f8fa"/>
+<text x="20" y="30" class="t">Debug pads on the board (DPS-150 and DPS-150P)</text>
+<rect x="60" y="70" width="520" height="100" rx="6" fill="#d0d7de" stroke="#1f2328" stroke-width="1.5"/>
+<g fill="#f6f8fa" stroke="#1f2328" stroke-width="1.5">
+<circle cx="110" cy="130" r="13"/><circle cx="180" cy="130" r="13"/><circle cx="250" cy="130" r="13"/>
+<circle cx="320" cy="130" r="13"/><circle cx="390" cy="130" r="13"/><circle cx="460" cy="130" r="13"/><circle cx="530" cy="130" r="13"/>
+</g>
+<g class="h" text-anchor="middle">
+<text x="110" y="100">GND</text><text x="180" y="100">RX</text><text x="250" y="100">TX</text>
+<text x="320" y="100">VDD</text><text x="390" y="100">CLK</text><text x="460" y="100">DIO</text><text x="530" y="100">GND</text>
+</g>
+<path d="M92 185 v8 h176 v-8" stroke="#1f2328" stroke-width="2" fill="none"/><path d="M302 185 v8 h246 v-8" stroke="#1f2328" stroke-width="2" fill="none"/>
+<text x="180" y="214" class="s" text-anchor="middle">P3: UART</text>
+<text x="425" y="214" class="s" text-anchor="middle">P2: SWD (VDD, SWCLK, SWDIO, GND)</text>
+<text x="20" y="238" class="n">Schematic, not to scale. One row of seven pads next to the microcontroller; the names are printed on the board.</text>
+</svg>

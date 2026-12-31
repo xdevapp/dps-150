@@ -1,0 +1,13 @@
+# C-callable wrapper around dps-core (Rust), for comparing it with the C port. Not part of the firmware.
+[package]
+name = "dps-ref"
+version = "0.0.0"
+edition = "2024"
+publish = false
+[lib]
+crate-type = ["staticlib"]
+[dependencies]
+dps-core = { path = "../../../third_party/opendps150/dps-core" }
+[profile.release]
+panic = "abort"
+[workspace]

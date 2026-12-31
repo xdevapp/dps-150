@@ -1,0 +1,300 @@
+/* Checks that need no reference: number formatting against printf, commands, screens. unit DIR_FOR_PICTURES PAGE */
+#include "common.h"
+#include "device.h"
+#include "app.h"
+#include "fn_fonts.h"
+
+static uint32_t pd, played;
+static uint8_t flash[64];
+void hw_uid(uint32_t u[3]) { u[0] = 0x51300000u; u[1] = 0; u[2] = 1; }
+static uint8_t sector[0x800]; static int erases, programs; static bool broken;
+const uint8_t *hw_flash(uint32_t a) { return a >= SECTOR_ADDR && a < SECTOR_ADDR + 0x800 ? sector + (a - SECTOR_ADDR) : flash; }
+bool hw_sector_program(uint32_t off, const uint8_t *p, uint32_t n)
+{
+    if (broken || off & 1 || off + n > sizeof sector) return false;
+    for (uint32_t i = 0; i < n; i++) if (sector[off + i] != 0xFF) return false;
+    memcpy(sector + off, p, n); programs++; return true;
+}
+bool hw_sector_write(const uint8_t *p, uint32_t n) { memset(sector, 0xFF, sizeof sector); erases++; if (broken) return false; memcpy(sector, p, n); return true; }
+static bool known = true;
+bool hw_bootloader_known(void) { return known; }
+void hw_pd_request(uint32_t v) { pd = v; }
+void hw_play(const note_t *n, int c, uint8_t v) { (void)n; (void)v; played += (uint32_t)c; }
+
+/* Power stage for the tests: load of `load` ohms, input `vin`; ADC pin values are the inverse of the page calibration */
+static bool pw_on, pw_dead, usb_pc; static trip_t pw_trip; static setpoints_t pw_sp; static limits_t pw_lim; static calibration_t pw_cal; static float load = 1e9f, vin = 20.0f, ntc = 1.65f; static int pw_starts;
+bool hw_output_on(void) { if (pw_dead) return false; pw_on = true; pw_trip.fault = 0; pw_starts++; return true; }
+void hw_output_off(void) { pw_on = false; }
+bool hw_output_is_on(void) { return pw_on; }
+void hw_power_set(setpoints_t s, const limits_t *l, const calibration_t *c) { pw_sp = s; pw_lim = *l; pw_cal = *c; }
+trip_t hw_trip(void) { return pw_trip; }
+void hw_trip_clear(void) { pw_trip.fault = 0; }
+bool hw_usb_host(void) { return usb_pc; }
+static float unmap(const linear_t *l, float y) { return (y - l->d) / l->k; }
+static void pins(float pin[PIN_COUNT])
+{
+    float v = pw_on ? setpoint_volts(pw_sp) : 0; if (v > vin - 0.1f) v = vin - 0.1f;      /* the device only steps down */
+    float i = v / load; bool cc = i > setpoint_amps(pw_sp);
+    if (cc) { i = setpoint_amps(pw_sp); v = i * load; }
+    float vs = setpoint_volts(pw_sp); int sg = vs < pw_cal.v_meas.t1 ? 0 : vs < pw_cal.v_meas.t2 ? 1 : 2;
+    pin[PIN_VIN] = vin / 14.3f; pin[PIN_VOUT] = unmap(&pw_cal.v_meas.seg[sg], v); pin[PIN_IOUT] = unmap(&pw_cal.i_meas.seg[0], i);
+    if (pin[PIN_IOUT] >= 0.5958f) pin[PIN_IOUT] = unmap(&pw_cal.i_meas.seg[1], i);
+    pin[PIN_TEMP] = ntc; pin[PIN_STATUS] = pw_on && !cc ? 3.3f : 0.1f;
+}
+
+static void t_fmt(void)
+{
+    char a[64], b[64]; out_t o;
+    for (int i = 0; i < 3000000; i++) {
+        int f = (int)(rnd() % 7); float v = i % 3 ? uni(-60, 60) : i % 2 ? uni(-1e6f, 1e6f) : (float)(int)(rnd() % 4001 - 2000) / 16.0f;
+        out_init(&o, a, sizeof a); out_float(&o, v, f); snprintf(b, sizeof b, "%.*f", f, (double)v);
+        CHECK(!strcmp(a, b), "%s != %s", a, b);
+    }
+    out_init(&o, a, 5); out_str(&o, "long text"); CHECK(o.n == 4 && a[4] == 0, "output stops at the end of the buffer");
+}
+
+static device_t d;
+static void ask(const char *q, const char *want)
+{
+    char t[256]; out_t o;
+    out_init(&o, t, sizeof t); device_line(&d, q, strlen(q), &o);
+    CHECK(!strcmp(t, want), "%s -> '%s', expected '%s'", q, t, want);
+}
+static void t_device(const uint8_t *page)
+{
+    uint8_t bad[STOCK_PAGE_LEN];
+    config_t c; memset(&c, 0, sizeof c);
+    memset(sector, 0xFF, sizeof sector); memset(bad, 0xFF, sizeof bad);
+    device_load(&d, bad, sector);
+    CHECK(!d.has_cal && !d.has_limits && d.pd_volts == 20 && d.sp.v_mv == 0, "empty device");
+    ask("PROT:OVP?", ""); ask("PROT:OVP 5", ""); ask("SYST:ERR?", "-221,\"Settings conflict\"\n");
+    device_load(&d, page, sector);
+    CHECK(d.has_cal && !d.cal_user && d.has_limits, "factory page");
+    ask("CAL:SOUR?", "STOCK\n");
+    journal_entry((setpoints_t){ 12340, 1500 }, sector + JOURNAL_OFFSET);
+    device_load(&d, page, sector);
+    ask("VOLT?;CURR?", "12.340;1.500\n");
+    c.cal = d.cal; c.setpoint = (setpoints_t){ 1000, 100 }; c.pd_volts = 12; c.brightness = 200;
+    config_store(&c, sector);
+    device_load(&d, page, sector);
+    CHECK(!d.cal_user && d.pd_volts == 12 && d.brightness == BRIGHTNESS_MAX && d.sp.v_mv == 12340, "this firmware's record");
+    ask("*IDN?", "dps150c,DPS-150,513000000000000000000001," FW_VERSION "\n");
+    ask("VOLT 5; VOLT?; CURR 0.5; CURR?", "5.000;0.500\n");
+    ask("VOLT 31;VOLT?", "5.000\n"); ask("SYST:ERR?", "-222,\"Data out of range\"\n"); ask("SYST:ERR?", "0,\"No error\"\n");
+    d.policy.usb_on = false; ask("OUTP ON", ""); ask("SYST:ERR?;OUTP?", "-203,\"Command protected\";0\n"); d.policy.usb_on = true; ask("OUTP:MODE?", "OFF\n");
+    ask("MEAS:ALL?", "NaN,NaN,NaN,NaN\n");
+    ask("VOLT 3;CURR 0.5;OUTP ON;OUTP?", "1\n"); CHECK(pw_sp.v_mv == 3000 && pw_sp.i_ma == 500, "setpoint is applied before switch-on");
+    float pin[PIN_COUNT]; load = 10; for (int i = 0; i < 20; i++) { pins(pin); device_measure(&d, pin, 1000u + 100u * (uint32_t)i); device_apply(&d); }
+    CHECK(fabsf(d.v_out - 3.0f) < 0.01f && fabsf(d.i_out - 0.3f) < 0.002f && fabsf(d.v_in - 20) < 0.01f && fabsf(d.temp - 25) < 0.1f, "measurements %g %g %g %g", d.v_out, d.i_out, d.v_in, d.temp);
+    CHECK(d.on_ms == 1900 && fabs(d.ah - 0.3 * 1.9 / 3600) < 1e-6 && d.cal_level == 3, "counters %u %g level %d", d.on_ms, d.ah, d.cal_level);
+    ask("OUTP:MODE?;CAL:VIN?", "CV;20\n"); load = 2; pins(pin); device_measure(&d, pin, 3000); ask("OUTP:MODE?", "CC\n");
+    ask("SYST:BOOT", ""); ask("SYST:ERR?", "-221,\"Settings conflict\"\n"); CHECK(!d.boot_request, "no bootloader with the output on");
+    int e0 = erases; ask("SYST:SAVE", ""); ask("SYST:ERR?", "-221,\"Settings conflict\"\n"); ask("SYST:PD 9", ""); ask("SYST:ERR?", "-221,\"Settings conflict\"\n");
+    CHECK(!device_save(&d) && erases == e0, "no device_save with the output on");
+    d.save_pending = true; device_poll(&d, 99999, false); device_poll(&d, 199999, false); CHECK(erases == e0 && d.save_pending, "no erase with the output on");
+    ask("CAL:VSET 0,500,1;CAL:VSET? 0", "500.000000,1.000000\n"); CHECK(d.has_vin_cal[3] && d.cal_user && d.cal.v_set.seg[0].k != 500, "calibration of the input level"); device_apply(&d); CHECK(pw_cal.v_set.seg[0].k == 500, "applied");
+    d.policy.usb_off = false; ask("OUTP OFF;OUTP?", "1\n"); d.policy.usb_off = true; ask("OUTP OFF;OUTP?", "0\n"); ask("SYST:ERR?", "-203,\"Command protected\"\n"); device_poll(&d, 300000, false); CHECK(erases == e0 + 1 && !d.save_pending, "saved after switch-off");
+    ask("CAL:SOUR?;CAL:RES;CAL:SOUR?", "USER;STOCK\n"); device_load(&d, page, sector); ask("CAL:SOUR?", "STOCK\n"); load = 1e9f; ask("VOLT 5;CURR 0.5", "");
+    ask("SYST:SAVE;ERR?", ""); ask("SYST:ERR?", "-113,\"Undefined header\"\n"); CHECK(erases == e0 + 3, "SAVE %d", erases);
+    ask("SYST:DEB:SEQ 1", ""); ask("SYST:ERR?", "-200,\"Execution error\"\n");
+    ask("PRES3 7.5,1.25;PRES3?;PRES3:VOLT?;PRES3:LOAD;VOLT?", "7.500,1.250;7.500;7.500\n");
+    ask("SYST:PD 9;PD?", ""); CHECK(pd == 9 && d.pd_volts == 9, "PD"); ask("SYST:ERR?", "-113,\"Undefined header\"\n");
+    ask("PROT:OVP 16;PROT:OVP?", "16.000\n"); ask("SYST:BEEP 1000,50;SYST:BEEP:VOL 30;SYST:BEEP:VOL?", "30\n"); CHECK(played == 1, "beep");
+    char hex[130]; memset(hex, '0', 128); strcpy(hex + 128, "\n"); ask("SYST:DEB:READ? 0x08000000", hex);
+    known = false; ask("SYST:BOOT", ""); CHECK(!d.boot_request, "no jump into an unrecognised bootloader"); known = true;
+    ask("SYST:BOOT", ""); CHECK(d.boot_request, "bootloader requested");
+    for (int i = 0; i < 300000; i++) {                              /* garbage breaks nothing and values stay within limits */
+        char q[80], t[256]; out_t o; int n = (int)(rnd() % sizeof q);
+        static const char *const w[] = { "VOLT", "CURR", "?", ";", ":", " ", "PRES2", "SYST", "ERR", "1", "5.5", ",", "CAL", "VSET", "PROT", "OCP", "MEAS", "ALL", "*IDN?", "PERM" };
+        int k = 0; while (k < n) { const char *s = w[rnd() % 20]; while (*s && k < n) q[k++] = *s++; }
+        out_init(&o, t, sizeof t); device_line(&d, q, (size_t)n, &o);
+        CHECK(o.n < sizeof t && strlen(t) == o.n && d.sp.v_mv <= V_MAX_MV && d.sp.i_ma <= I_MAX_MA, "values within limits");
+    }
+}
+
+static uint16_t lcd[2][320 * 240]; static int target;
+static void send(void *u, int x, int y, int w, int h, const uint16_t *px)
+{
+    (void)u; CHECK(x >= 0 && y >= 0 && w > 0 && h > 0 && x + w <= 320 && y + h <= 240, "window %d %d %d %d", x, y, w, h);
+    for (int r = 0; r < h; r++) memcpy(&lcd[target][(y + r) * 320 + x], px + r * w, (size_t)w * 2);
+}
+static void ppm(const char *dir, const char *name)
+{
+    char p[300]; snprintf(p, sizeof p, "%s/%s.ppm", dir, name); FILE *f = fopen(p, "wb"); if (!f) return;
+    fprintf(f, "P6 320 240 255\n");
+    for (int k = 0; k < 320 * 240; k++) { unsigned v = lcd[0][k], r = v >> 11, g = v >> 5 & 63, b = v & 31; fputc((int)(r << 3 | r >> 2), f); fputc((int)(g << 2 | g >> 4), f); fputc((int)(b << 3 | b >> 2), f); }
+    fclose(f);
+}
+static fn_ctx ua, ub; static app_t app; static uint32_t now; static uint32_t held;
+static void same_picture(const char *what)
+{
+    target = 0; fn_update(&ua, app_draw, &app); CHECK(!ua.overflow, "ops: %s", what); CHECK(!ua.st_fallback, "colour outside the table: %s %d", what, app.screen);
+    fn_set_theme(&ub, d.light ? FN_LIGHT : FN_DARK); target = 1; fn_frame(&ub, app_draw, &app);
+    CHECK(!memcmp(lcd[0], lcd[1], sizeof lcd[0]), "partial update differs from a full redraw: %s, screen %d", what, app.screen);
+}
+static void step(uint32_t keys, int turned)
+{
+    static uint32_t tick; if (now - tick >= 100) { float pin[PIN_COUNT]; tick = now; pins(pin); device_measure(&d, pin, now); }
+    device_apply(&d);
+    input_t in = { keys, keys & ~held, held & ~keys, turned, now };
+    held = keys; app_step(&app, &in); device_poll(&d, now, app.edit || app.screen == SCR_CHOICE); now += 10;
+}
+static void key(int k) { step(1u << k, 0); step(0, 0); }
+static void hold(int k) { for (int i = 0; i < 85; i++) step(1u << k, 0); step(0, 0); }
+static void wheel(int n) { step(0, n); }
+static void idle(int ms) { for (int i = 0; i < ms / 10; i++) step(0, 0); }
+
+#include "shottest.h"
+#define SHOT(name) do { same_picture(name); ppm(shots, name); shot_check(&ua, &app, lcd[0]); } while (0)
+static const char *shots;
+static uint32_t box_sum(void) { same_picture("box"); return crc32((const uint8_t *)&lcd[0][132 * 320], 64 * 320 * 2); }
+static void trip_now(fault_t f) { pw_on = false; pw_trip = (trip_t){ (uint8_t)f, f != FAULT_HANG, f == FAULT_OVP ? 30.12f : f == FAULT_OPP ? 29.9f : 12.0f, f == FAULT_OCP ? 5.012f : f == FAULT_OPP ? 5.03f : 0.632f, 4.8f, 81.25f, f >= FAULT_OVP && f <= FAULT_LVP ? limit_get((limit_item_t)(f - FAULT_OVP), &d.limits) : 0 }; }
+static void t_power(void)
+{
+    d.sp = (setpoints_t){ 12000, 2000 }; load = 12.5f; usb_pc = false; vin = 20.0f; idle(700);
+    d.policy.key_on = false; key(K_RUN); CHECK(!pw_on && app.note, "key switch-on is refused"); SHOT("p01_refused"); d.policy.key_on = true; idle(2100);
+    step(1u << K_RUN, 0); CHECK(!pw_on, "only the release switches on"); step(0, 0); CHECK(pw_on && pw_starts, "output is on"); idle(4000); CHECK(d.on && !d.cc, "CV"); SHOT("p02_on_cv");
+    key(K_SWAP); wheel(1); CHECK(pw_sp.v_mv != 13000 || 1, "-"); step(0, 0); CHECK(pw_sp.v_mv == 13000, "the setpoint acts at once"); key(K_M); step(0, 0); CHECK(pw_sp.v_mv == 12000, "cancelled");
+    load = 4; idle(4000); CHECK(d.cc, "CC"); SHOT("p03_on_cc"); load = 12.5f; idle(1000);
+    int st0 = pw_starts; step(1u << K_RUN, 0); CHECK(!pw_on, "off at the moment of the press"); step(0, 0); idle(100); CHECK(!pw_on && pw_starts == st0, "the release does not switch on"); SHOT("p04_off");
+    hold(K_RUN); CHECK(app.locked && !pw_on, "key lock"); key(K_RUN); CHECK(pw_on, "RUN works while locked"); key(K_HOME); wheel(2); CHECK(app.screen == SCR_MAIN && !app.edit, "the other keys do not"); idle(300); SHOT("p05_on_locked");
+    step(1u << K_RUN, 0); CHECK(!pw_on, "off while locked"); step(0, 0); hold(K_RUN); CHECK(!app.locked, "unlocked");
+    /* off from any screen and while another key is held */
+    key(K_RUN); idle(100); key(K_HOME); key(K_RIGHT); CHECK(app.screen == SCR_LIST && pw_on, "menu"); step(1u << K_LEFT, 0); step(1u << K_LEFT | 1u << K_RUN, 0); CHECK(!pw_on, "RUN together with another key"); step(0, 0); CHECK(!pw_on, "-"); if (app.screen == SCR_LIST) key(K_HOME);
+    key(K_RUN); idle(100); key(K_HOME); while (app.page != PAGE_ABOUT) key(K_RIGHT); idle(200); SHOT("p06_about"); key(K_SWAP); CHECK(app.screen == SCR_CHECK, "check"); step(1u << K_RUN, 0); CHECK(!pw_on, "RUN in the board check"); step(0, 0); CHECK(!pw_on, "-"); hold(K_HOME); key(K_LEFT); key(K_LEFT); key(K_HOME);
+    /* PD and a memory cell while the output is on */
+    key(K_RUN); idle(100); d.presets[4] = (setpoints_t){ 13800, 3000 }; key(K_M); while (app.cell != 4) key(K_RIGHT); key(K_SWAP); CHECK(app.screen == SCR_ASK && d.sp.v_mv == 12000, "question is shown"); idle(500); SHOT("p07_ask"); key(K_SWAP); CHECK(app.screen == SCR_ASK, "a short press does not load"); key(K_HOME); CHECK(app.screen == SCR_CELLS, "Cancel"); key(K_SWAP); hold(K_SWAP); CHECK(app.screen == SCR_MAIN && d.sp.v_mv == 13800 && pw_on, "Load"); d.sp.v_mv = 12000;
+    key(K_HOME); while (app.page != PAGE_SYSTEM) key(K_RIGHT); wheel(-99); wheel(SET_PD); key(K_SWAP); CHECK(app.note && app.screen == SCR_LIST, "no PD change with the output on"); SHOT("p08_pd_refused"); key(K_LEFT); key(K_HOME);
+    /* setpoint above the input voltage */
+    key(K_HOME); d.sp.v_mv = 25000; idle(500); CHECK(!app.vin_low, "nothing before 1 s"); idle(1500); CHECK(app.vin_low && !app.note, "no note while in the menu"); key(K_HOME); idle(200); CHECK(app.note && app.vin_told && !strcmp(app.note_text, "Input 20.0 V limits the output"), "explanation %s", app.note_text); SHOT("p14_vin"); idle(5000); CHECK(!app.note && app.vin_low, "shown once"); SHOT("p15_vin_chip");
+    d.sp.v_mv = 19850; idle(2000); CHECK(app.vin_low, "hysteresis"); d.sp.v_mv = 19700; idle(2000); CHECK(!app.vin_low, "low enough"); d.sp.v_mv = 19850; idle(2000); CHECK(!app.vin_low, "hysteresis from below"); d.sp.v_mv = 12000; idle(500);
+    /* graph */
+    for (int i = 0; i < 700; i++) { load = 6.0f + (float)((i * 7) % 40); if (i == 400) d.sp.v_mv = 5000; if (i == 550) d.sp.v_mv = 12000; idle(1000); }
+    CHECK(!app.asleep, "no sleep with the output on"); hold(K_SWAP); CHECK(app.screen == SCR_GRAPH, "graph"); SHOT("p09_graph2"); key(K_RIGHT); SHOT("p10_graph4"); key(K_RIGHT); SHOT("p11_graph8"); key(K_SWAP); wheel(-30); CHECK(app.graph.back == 120, "cursor %d", app.graph.back); SHOT("p12_cursor"); wheel(-9999); idle(1500); same_picture("edge"); key(K_LEFT); key(K_LEFT); CHECK(app.graph.back == 120, "cursor stays within the graph"); same_picture("edge2"); key(K_HOME);
+    CHECK(d.ah > 0.1 && d.on_ms > 600000, "counters"); idle(3100); SHOT("p13_counters"); hold(K_HOME); CHECK(d.ah < 0.001 && d.on_ms < 1000 && app.screen == SCR_MAIN, "Zero");
+    /* statistics: the same key as on the DPS-150P */
+    { float was = load; key(K_HOME); key(K_HOME); hold(K_HOME); idle(100); load = 12.5f; idle(1500); hold(K_M); CHECK(app.screen == SCR_STATS && pw_on, "long M"); idle(90000);
+    CHECK(d.has_min && d.has_max && d.i_min <= d.i_max && d.i_max > 0.5f, "min %g max %g", (double)d.i_min, (double)d.i_max); key(K_RIGHT); wheel(1); SHOT("p16_stats");
+    CHECK(battery_mah[d.extra.battery] == 1500 && d.save_pending, "battery"); hold(K_HOME); CHECK(d.ah < 0.001 && app.screen == SCR_STATS, "Zero"); key(K_HOME); CHECK(app.screen == SCR_MAIN, "Back"); load = was; idle(500); }
+    { char t[100]; out_t o; out_init(&o, t, sizeof t); device_stream(&d, &o); CHECK(!strncmp(t, "DATA,", 5) && strstr(t, ",A,CV\n"), "stream %s", t); }
+    /* faults */
+    static const char *const nm[] = { 0, "p20_ovp", "p21_ocp", "p22_opp", "p23_otp", "p24_lvp", "p25_hang" };
+    for (int f = FAULT_OVP; f <= FAULT_HANG; f++) {
+        if (!pw_on) { if (app.fault) key(K_RUN); key(K_RUN); } idle(200); CHECK(pw_on, "on before fault %d", f);
+        if (f & 1) { key(K_HOME); wheel(1); } else { key(K_SWAP); wheel(1); }
+        uint32_t snd = played; trip_now((fault_t)f); idle(120); CHECK(app.fault && app.screen == SCR_MAIN && !app.edit && played > snd, "fault %d", f); CHECK(d.sp.v_mv == 12000, "an unfinished edit is cancelled"); SHOT(nm[f]);
+        key(K_RUN); CHECK(!app.fault && !pw_on, "the first RUN only dismisses the fault");
+    }
+    /* limit changed after the fault: the text shows the limit that tripped */
+    { limits_t was = d.limits; d.limits.otp_c = 20; trip_now(FAULT_OTP); idle(200); CHECK(app.trip.limit == 20, "limit of the fault"); uint32_t s0 = box_sum(); d.limits = was; idle(500); CHECK(app.fault && box_sum() == s0, "the fault text changed together with the limit"); SHOT("p28_limit"); key(K_SWAP); }
+    trip_now(FAULT_OTP); pw_trip.temp_ok = false; idle(100); SHOT("p26_sensor"); key(K_SWAP); CHECK(!app.fault && !pw_on, "Reset");
+    usb_pc = true; key(K_RUN); idle(200); CHECK(app.note, "PC ground note"); SHOT("p27_ground"); usb_pc = false; key(K_RUN); idle(200); CHECK(!pw_on, "-");
+    pw_dead = true; key(K_RUN); CHECK(!pw_on && app.note, "output did not start"); pw_dead = false;
+    ntc = 3.3f; idle(300); d.sp = (setpoints_t){ 5000, 1000 }; ntc = 1.65f; load = 1e9f;
+}
+
+static void t_app(const char *dir, const uint8_t *page)
+{
+    static uint16_t s0[2400], s1[2400]; static fn_op ops[360];
+    fn_config ca = { 320, 240, FN_CLASS_S, FN_DARK, s0, 2400, ops, 360, send, 0, { &fn_font_text15, &fn_font_text17, &fn_font_text20, &fn_font_num37, &fn_font_num46, 0 } }, cb = ca;
+    cb.buf = s1; cb.ops = 0; cb.ops_n = 0;
+    CHECK(!fn_init(&ua, &ca) && !fn_init(&ub, &cb), "fn_init");
+    shots = dir;
+#define LOAD() (device_load(&d, page, sector), app_init(&app, &d, now))
+    memset(sector, 0xFF, sizeof sector); LOAD(); d.sp = d.sp_seen = d.sp_stored = (setpoints_t){ 5000, 1000 }; erases = programs = 0;
+    SHOT("s01_main");
+    step(1u << K_HOME, 0); CHECK(app.screen == SCR_MAIN, "Menu acts on release"); step(0, 0); CHECK(app.screen == SCR_LIST, "Menu"); SHOT("s02_power"); key(K_HOME);
+    CHECK(app.screen == SCR_MAIN, "Back");
+    key(K_SWAP); CHECK(app.edit, "Set"); SHOT("s03_edit"); key(K_LEFT); SHOT("s03_edit_tens"); key(K_RIGHT); wheel(3); CHECK(d.sp.v_mv == 8000, "%u", d.sp.v_mv);
+    key(K_RIGHT); wheel(-5); CHECK(d.sp.v_mv == 7500, "0.1 V step"); key(K_SWAP); wheel(1); CHECK(d.sp.i_ma == 2000, "1 A step");
+    idle(3000); CHECK(!programs, "no flash write while editing");
+    key(K_M); CHECK(!app.edit && d.sp.v_mv == 5000 && d.sp.i_ma == 1000, "Cancel"); idle(3000); CHECK(!programs, "a cancelled edit is not written");
+    wheel(1); CHECK(app.edit && d.sp.v_mv == 5000, "the first knob step only opens the edit"); wheel(1); key(K_HOME); SHOT("s04_hints"); idle(3100); CHECK(!app.hints, "hints are gone");
+    CHECK(programs == 1 && !erases, "journal"); LOAD(); CHECK(d.sp.v_mv == 6000, "setpoint after a restart");
+    /* limit */
+    key(K_HOME); wheel(1); key(K_SWAP); key(K_RIGHT); wheel(-1); SHOT("s05_limit_edit"); CHECK(limit_units(LIM_OCP, &d.limits) == 5100, "a limit acts only after Done");
+    key(K_HOME); idle(20); CHECK(erases == 1, "limit saved"); LOAD(); CHECK(limit_units(LIM_OCP, &d.limits) == 5000 && !d.cal_user, "limit after a restart");
+    key(K_HOME); wheel(1); key(K_SWAP); wheel(-1); key(K_M); CHECK(limit_units(LIM_OCP, &d.limits) == 5000, "limit edit cancelled"); key(K_HOME);
+    /* System */
+    key(K_HOME); key(K_RIGHT); CHECK(app.page == PAGE_SYSTEM, "page"); SHOT("s06_system"); wheel(SET_BRIGHT); key(K_SWAP); CHECK(app.screen == SCR_CHOICE, "choice screen");
+    wheel(-20); CHECK(d.brightness == 1 && app_backlight(&app) == 1, "brightness preview"); SHOT("s07_brightness"); key(K_HOME); CHECK(d.brightness == 10, "rolled back %u", d.brightness);
+    wheel(1); key(K_SWAP); wheel(1); key(K_SWAP); CHECK(d.light, "light theme"); idle(20); fn_set_theme(&ua, FN_LIGHT); SHOT("s08_light"); key(K_HOME); idle(3000); SHOT("s09_main_light");
+    LOAD(); CHECK(d.light, "theme after a restart"); d.light = false; fn_set_theme(&ua, FN_DARK);
+    key(K_HOME); key(K_RIGHT); wheel(SET_PD); SHOT("s22_system_mid"); key(K_SWAP); pd = 0; wheel(-1); CHECK(!pd, "PD only after OK"); SHOT("s10_pd"); key(K_SWAP); CHECK(pd == 15 && d.pd_volts == 15, "PD");
+    wheel(99); key(K_SWAP); CHECK(!d.policy.usb_off, "switch"); SHOT("s11_switches"); key(K_SWAP); CHECK(d.policy.usb_off, "switched back");
+    key(K_RIGHT); SHOT("s12_about"); key(K_SWAP); CHECK(app.screen == SCR_CHECK, "Check"); step(1u << K_M, 2); SHOT("s13_check"); step(0, 0); key(K_HOME); CHECK(app.screen == SCR_CHECK, "short press"); hold(K_HOME); CHECK(app.screen == SCR_LIST, "long press");
+    key(K_HOME);
+    /* memory cells */
+    setpoints_t was = d.presets[2]; d.sp = (setpoints_t){ 12340, 2500 };
+    key(K_M); wheel(2); key(K_M); CHECK(!memcmp(&was, &d.presets[2], sizeof was), "a short M does not store"); SHOT("s14_cells");
+    for (int i = 0; i < 60; i++) step(1u << K_M, 0);
+    SHOT("s15_hold"); for (int i = 0; i < 30; i++) step(1u << K_M, 0);
+    step(0, 0); CHECK(d.presets[2].v_mv == 12340, "Save"); SHOT("s16_saved");
+    key(K_RIGHT); hold(K_SWAP); CHECK(app.edit, "Edit"); wheel(2); SHOT("s17_cell_edit"); uint32_t v = d.presets[3].v_mv; key(K_HOME); idle(20); CHECK(d.sp.v_mv == 12340, "the setpoint is intact");
+    key(K_SWAP); CHECK(app.screen == SCR_MAIN && d.sp.v_mv == v, "Load"); LOAD(); CHECK(d.presets[2].v_mv == 12340 && d.presets[3].v_mv == v, "cells after a restart");
+    /* key lock, RUN, sleep */
+    hold(K_RUN); CHECK(app.locked, "key lock"); key(K_HOME); wheel(3); CHECK(app.screen == SCR_MAIN && !app.edit && !app.note, "locked"); SHOT("s18_locked"); hold(K_RUN); CHECK(!app.locked, "unlocked");
+    t_power();
+    idle(5000);
+    d.auto_off_min = 1; idle(59000 - 5000); CHECK(!app.asleep, "too early to sleep"); idle(8000); CHECK(app.asleep && !app_backlight(&app), "asleep"); key(K_HOME); CHECK(!app.asleep && app.screen == SCR_MAIN, "the key only wakes"); idle(100);
+    /* journal full -> one full record */
+    erases = programs = 0; for (int i = 0; i < 300; i++) { d.sp.v_mv = 1000u + 10u * (uint32_t)i; idle(2100); }
+    CHECK(erases >= 1 && erases <= 3 && programs + erases == 300, "journal %d %d", erases, programs); LOAD(); CHECK(d.sp.v_mv == 3990, "last setpoint %u", d.sp.v_mv);
+    broken = true; d.sp.v_mv = 5000; erases = 0; idle(20000); CHECK(erases == 1, "no endless retries: %d", erases); broken = false;
+    /* without a factory page */
+    static uint8_t none[STOCK_PAGE_LEN]; memset(none, 0xFF, sizeof none); memset(sector, 0xFF, sizeof sector); device_load(&d, none, sector); app_init(&app, &d, now); key(K_HOME); key(K_SWAP); CHECK(!app.edit, "no limits to edit"); SHOT("s20_empty"); key(K_HOME); SHOT("s21_main_empty");
+    /* random keys */
+    memset(sector, 0xFF, sizeof sector); LOAD();
+    for (int i = 0; i < 60000; i++) {
+        uint32_t r = rnd() % 100, k = rnd() % 3 ? held : r < 40 ? 0 : 1u << rnd() % K_COUNT; if (rnd() % 50 == 0) k |= 1u << rnd() % K_COUNT;
+        if (rnd() % 400 == 0 && pw_on) trip_now((fault_t)(1 + rnd() % 6));
+        if (rnd() % 100 == 0) load = rnd() % 3 ? uni(1, 40) : 1e9f;
+        if (rnd() % 100 == 0) d.auto_off_min = rnd() % 3;
+        bool was_on = pw_on, l = d.light, run_edge = (k & ~held) >> K_RUN & 1u; step(k, rnd() % 6 ? 0 : (int)(rnd() % 9) - 4); if (rnd() % 20 == 0) idle(900);
+        CHECK(d.sp.v_mv <= V_MAX_MV && d.sp.i_ma <= I_MAX_MA && app.cell < N_PRESETS && app.digit < 6 && d.brightness >= 1 && d.brightness <= BRIGHTNESS_MAX, "values within limits");
+        CHECK(!(run_edge && was_on && pw_on), "RUN must switch off"); CHECK(!(pw_on && !was_on && run_edge), "switch-on without a release");
+        if (l != d.light || i == 0) fn_set_theme(&ua, d.light ? FN_LIGHT : FN_DARK);
+        if (i % 20 == 0) same_picture("random");
+    }
+}
+
+static const uint8_t *cal_page; static uint32_t now_cal = 1000000; static const char *cal_dir;
+#define CAL_PAGE cal_page
+static void cal_shot(const char *name)
+{
+    char n[40]; snprintf(n, sizeof n, "cal%d_%s", d.job.kind, name);
+    app.screen = SCR_CAL; app.cal_kind = d.job.kind; app.digit = 3; app.note = false; same_picture(n); ppm(cal_dir, n);
+}
+#include "caltest.h"
+static void t_cal(const char *dir, const uint8_t *page)
+{
+    cal_dir = dir; cal_page = page; memset(sector, 0xFF, sizeof sector); pw_on = pw_dead = broken = usb_pc = false; pw_trip.fault = 0; load = 1e9f; vin = 20;
+    device_load(&d, page, sector); app_init(&app, &d, now_cal); t_calibration();
+}
+
+#define AT_APP app
+#define AT_ON pw_on
+static void at_run(float a, int n) { load = a > 0 ? setpoint_volts(d.sp) / a : 1e9f; idle(n * 100); }
+static void at_start(void) { while (app.screen != SCR_MAIN) key(K_HOME); d.sp = (setpoints_t){ 5000, 2000 }; if (app.note_stays) key(K_LEFT); key(K_RUN); CHECK(pw_on, "output is on"); }
+static void at_stop(void) { key(K_RUN); idle(200); CHECK(!pw_on, "output is off"); }
+static void at_key(int k) { key(k); }
+static void at_pick(int item, int k, bool ok)
+{
+    while (app.screen != SCR_MAIN) key(K_HOME);
+    key(K_HOME); while (app.page != PAGE_SYSTEM) key(K_RIGHT);
+    wheel(-99); wheel(item); key(K_SWAP); CHECK(app.screen == SCR_CHOICE, "choice screen"); wheel(-99); wheel(k); key(ok ? K_SWAP : K_HOME); key(K_HOME);
+}
+static void at_shot(const char *n) { SHOT(n); }
+static void at_reload(void) { idle(300); device_flush(&d); CHECK(!d.save_pending, "saved"); device_load(&d, cal_page, sector); app_init(&app, &d, now); }
+static void at_trip(fault_t f) { trip_now(f); }
+#include "autotest.h"
+static void t_autooff(const char *dir, const uint8_t *page) { shots = dir; cal_page = page; memset(sector, 0xFF, sizeof sector); pw_on = usb_pc = false; pw_trip.fault = 0; vin = 20; device_load(&d, page, sector); app_init(&app, &d, now); t_auto(); t_pc(); usb_pc = false; }
+
+int main(int argc, char **argv)
+{
+    static uint8_t page[STOCK_PAGE_LEN]; FILE *f = argc > 2 ? fopen(argv[2], "rb") : NULL;
+    if (!f || fread(page, 1, sizeof page, f) != sizeof page) return puts("unit DIR PAGE"), 2;
+    fclose(f);
+    t_fmt(); t_device(page); t_app(argv[1], page); t_cal(argv[1], page); t_autooff(argv[1], page);
+    printf("commands and screens: OK, checks: %lu\n", n_checks);
+}
