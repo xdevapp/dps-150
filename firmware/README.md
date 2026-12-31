@@ -4,6 +4,11 @@ Firmware in C that replaces the factory firmware of two bench power supplies, th
 DPS-150P, with a Python library and an MCP server to control the device from a PC. The project is not made or
 supported by FNIRSI: you install and use it at your own risk.
 
+It is based on [dps-150p-open](https://github.com/mykobzar/dps-150p-open) 0.4.2 by Mykola Kobzar. Version 0.5.0 adds
+battery charging, a fuse, soft start, a program of steps, on-off cycles, Russian screens and the factory USB protocol:
+[CHANGELOG.md](CHANGELOG.md). It has been installed on one DPS-150 and never run on a DPS-150P:
+[what is tested](docs/status.md#what-is-tested-in-050).
+
 | | |
 |---|---|
 | <img src="images/150-main-cv.png" width="320" alt="Main screen of the DPS-150: output on, CV, 12.00 V, 0.960 A, 11.52 W, setpoints 12.00 V and 2.000 A, limits, time, charge and energy"> | <img src="images/150p-main-ua.png" width="320" alt="Main screen of the DPS-150P: output on, CV, 5.00 V, 123.4 µA, 0.617 mW"> |
@@ -19,12 +24,13 @@ You need the device, a PC and a micro-USB cable that carries data.
 
 | Your device | Download |
 |---|---|
-| **DPS-150P** | **[Download DPS-150P.bin](https://github.com/mykobzar/dps-150p-open/raw/main/release/DPS-150P.bin)** |
-| **DPS-150** | **[Download DPS-150.bin](https://github.com/mykobzar/dps-150p-open/raw/main/release/DPS-150.bin)** |
+| **DPS-150P** | no 0.5.0 file yet, see [Firmware files](release/README.md) |
+| **DPS-150** | **[Download DPS-150.bin](https://github.com/xdevapp/dps-150/releases/download/firmware-v0.5.0/DPS-150.bin)** |
 
 > **Before you copy the file**
 >
-> - **There is no way back to the FNIRSI firmware.**
+> - **Copy from Windows or Linux, not from macOS** ([why](docs/install.md#not-from-macos)).
+> - **The way back:** DPS-150 to FNIRSI V1.3, not to the version it came with. DPS-150P: none.
 > - **Take the file for your own model, and do not rename it.**
 > - **Do not unplug the cable while the file is copied.**
 >
@@ -74,7 +80,7 @@ The same list with a short description of each page: [docs/README.md](docs/READM
 
 | | DPS-150 | DPS-150P |
 |---|---|---|
-| Firmware file | [`DPS-150.bin`](https://github.com/mykobzar/dps-150p-open/raw/main/release/DPS-150.bin) | [`DPS-150P.bin`](https://github.com/mykobzar/dps-150p-open/raw/main/release/DPS-150P.bin) |
+| Firmware file | [`DPS-150.bin`](https://github.com/xdevapp/dps-150/releases/download/firmware-v0.5.0/DPS-150.bin) | `DPS-150P.bin` ([Firmware files](release/README.md)) |
 | Setpoints | up to 30 V and 5.1 A | up to 30 V and 5.1 A |
 | Current on the screen | amperes, in steps of 1 mA | µA, mA or A, chosen automatically; steps of 0.1 µA in the µA range |
 | Power on the screen | watts, in steps of 10 mW | from mW with steps of 1 µW up to watts |
@@ -192,7 +198,8 @@ VOLT 5;CURR 0.1;VOLT?;CURR?
 - An MCP server, `pc/dps_mcp.py`, for AI assistants. A human sets the limits in a file and confirms every switch-on.
   [docs/pc/mcp.md](docs/pc/mcp.md)
 
-The vendor's PC program does not work with this firmware: it speaks another protocol.
+The firmware also answers the binary protocol of the factory firmware: [docs/pc/fnirsi-protocol.md](docs/pc/fnirsi-protocol.md).
+The PC program of FNIRSI itself has not been tried.
 
 ## Compared with the factory firmware
 
@@ -214,13 +221,12 @@ The limits of this firmware: [docs/status.md](docs/status.md).
 
 The firmware runs on the DPS-150 and the DPS-150P. On both models it shows and sets voltage and current, protects,
 draws the graph, counts, turns off by itself, calibrates and talks to a PC; on the DPS-150P it also switches the
-current ranges and uses the hardware overcurrent protection (when the overcurrent limit is below 5.100 A). Not
-there: the binary protocol of the factory firmware,
-and a way back to the factory firmware. The table and the measured values: [docs/status.md](docs/status.md).
+current ranges and uses the hardware overcurrent protection (when the overcurrent limit is below 5.100 A). The table,
+the measured values and what version 0.5.0 was tested on: [docs/status.md](docs/status.md).
 
 ## Safety
 
-- There is no way back to the factory firmware. Use the file for your model.
+- DPS-150P: there is no way back to the factory firmware. DPS-150: only to FNIRSI V1.3. Use the file for your model.
 - A PC on the micro-USB port can let load current flow past the shunt: the current limit and the displayed current
   are then too low. Use a USB isolator.
 - A battery on the output can feed current back into the device and the source. Put a diode in series.
@@ -242,7 +248,7 @@ All of it, with the reasons: [docs/safety.md](docs/safety.md).
 | `fnui/` | the drawing library and the fonts |
 | `pc/` | the Python library and the MCP server |
 | `third_party/opendps150/` | the part of opendps150 that the checks compare this code with |
-| `release/` | the prebuilt firmware files |
+| `release/` | where the prebuilt file is, and its checksum |
 | `docs/`, `images/` | the documentation and its pictures |
 
 How to build and check: [docs/develop/build.md](docs/develop/build.md).
@@ -254,6 +260,7 @@ from other projects, with their licences: [THIRD_PARTY.md](THIRD_PARTY.md).
 
 ## Credits and related projects
 
+- [dps-150p-open](https://github.com/mykobzar/dps-150p-open) by Mykola Kobzar, the base of this firmware (MIT).
 - [opendps150](https://github.com/nerdmaennchen/opendps150), open firmware for the DPS-150 in Rust. The C code in
   `app/` is a port of it; the board pinout, the calibration format and the power sequence come from that project.
 - [JOY-IT-PSM01-rebuilt](https://github.com/1ennard/JOY-IT-PSM01-rebuilt), firmware in C for the twin device Joy-it

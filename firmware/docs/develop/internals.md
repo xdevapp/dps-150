@@ -16,7 +16,7 @@ screen. How to build and run the checks: [build.md](build.md).
 | `fnui/` | the drawing library and the fonts of the screens | no |
 | `pc/` | Python library `dps.py`, MCP server `dps_mcp.py` and its limits file `dps_mcp.json` | |
 | `third_party/opendps150/` | the reference that the checks compare the C code with | |
-| `release/` | the two prebuilt images and their checksums | |
+| `release/` | where the prebuilt image is, and its checksum | |
 
 `app/core` and `app/ui` do not include any hardware header. They reach the hardware only through the `hw_*`
 functions that `app/core/device.h` declares. That is why the same code runs in the firmware, in the checks

@@ -11,21 +11,26 @@ the last flash sector during an install. On the DPS-150 that sector holds the fa
 
 | | DPS-150 | DPS-150P |
 |---|---|---|
-| File | **[Download DPS-150.bin](https://github.com/mykobzar/dps-150p-open/raw/main/release/DPS-150.bin)** | **[Download DPS-150P.bin](https://github.com/mykobzar/dps-150p-open/raw/main/release/DPS-150P.bin)** |
+| File | **[Download DPS-150.bin](https://github.com/xdevapp/dps-150/releases/download/firmware-v0.5.0/DPS-150.bin)** | no 0.5.0 file yet, see [Firmware files](../release/README.md) |
 | Key that opens the bootloader | **Home** | **M** |
 | Name of the USB disk | `DPS-150` | `DPS-150P` |
 | Bootloader from the PC, without the key | `SYST:BOOT` | not there |
 
-The two files are also in the folder `release/` of the repository. To get the whole repository, choose
-**Code → Download ZIP** on its GitHub page, or run `git clone https://github.com/mykobzar/dps-150p-open`. Where the
-files come from, which version they are and how to check them: [../release/README.md](../release/README.md).
+Where the file comes from, its version and how to check it: [../release/README.md](../release/README.md).
 
 The short way: [getting-started.md](getting-started.md).
+
+## Not from macOS
+
+Copy the file from Windows or Linux. FNIRSI does not support macOS for this step. macOS writes extra files such as
+`._DPS-150.bin` to the disk, the bootloader writes any `.bin` file it is given, and owners of related FNIRSI devices
+report failed copies from a Mac. Nobody has shown a safe way from macOS for the DPS-150. A Raspberry Pi or a similar
+Linux board is enough.
 
 ## DPS-150P
 
 **Needs:** a micro-USB data cable, a PC, the file
-[`DPS-150P.bin`](https://github.com/mykobzar/dps-150p-open/raw/main/release/DPS-150P.bin).
+`DPS-150P.bin` ([Firmware files](../release/README.md)).
 
 > **Before you copy the file**
 >
@@ -51,7 +56,7 @@ The short way: [getting-started.md](getting-started.md).
    repository:
 
    ```sh
-   cp release/DPS-150P.bin "<where the DPS-150P disk is mounted>/" && sync
+   cp app/build/DPS-150P.bin "<where the DPS-150P disk is mounted>/" && sync
    ```
 
 4. Wait. Do not unplug the cable. The bootloader writes the file, the disk disappears from the PC and the device
@@ -70,7 +75,7 @@ bootloader from the PC: `SYST:BOOT` answers with error -200.
 ## DPS-150
 
 **Needs:** a micro-USB data cable, a PC, the file
-[`DPS-150.bin`](https://github.com/mykobzar/dps-150p-open/raw/main/release/DPS-150.bin).
+[`DPS-150.bin`](https://github.com/xdevapp/dps-150/releases/download/firmware-v0.5.0/DPS-150.bin).
 
 > **Before you copy the file**
 >
@@ -86,11 +91,11 @@ bootloader from the PC: `SYST:BOOT` answers with error -200.
 2. Hold **Home** and plug the micro-USB cable from the PC into the device. Keep **Home** down until the PC shows a new
    USB disk named `DPS-150`. The device runs from the micro-USB cable alone.
    If no disk appears, unplug the cable, hold **Home**, connect the power input first and then the micro-USB cable.
-3. Copy `DPS-150.bin` onto the disk with your file manager. From a terminal on Linux, in the folder of the
-   repository:
+3. Copy `DPS-150.bin` onto the disk with your file manager. From a terminal on Linux, in the folder
+   with the file:
 
    ```sh
-   cp release/DPS-150.bin "<where the DPS-150 disk is mounted>/" && sync
+   cp DPS-150.bin "<where the DPS-150 disk is mounted>/" && sync
    ```
 
 4. Wait. Do not unplug the cable. The disk disappears from the PC and the device restarts by itself into the new

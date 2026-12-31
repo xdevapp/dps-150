@@ -30,6 +30,17 @@ SwiftUI, no third-party dependencies, macOS 14+. English and Russian UI
   request to `api.github.com` per launch and sends nothing else.
 - **From source** — see below.
 
+## Open firmware for the device (optional)
+
+[`firmware/`](firmware/README.md) holds an open firmware for the DPS-150 itself, based on
+[dps-150p-open](https://github.com/mykobzar/dps-150p-open): battery charging without a computer, a fuse at the current
+limit, soft start, a program of voltage steps, on-off cycles, English and Russian screens, and keys that keep working
+while USB is connected. The app does not need it and works with the factory firmware.
+
+Version 0.5.0 is early: read [what is tested](firmware/docs/status.md#what-is-tested-in-050) and
+[the risks](firmware/docs/safety.md) first. It is installed from Windows or Linux, not from macOS. The file:
+[firmware/release](firmware/release/README.md).
+
 ## Connecting
 
 Plug the DPS-150 into the Mac through its **micro-USB data port** (the Type-C port
@@ -169,3 +180,6 @@ This program is free software: you can redistribute it and/or modify it under th
 terms of the GNU General Public License as published by the Free Software
 Foundation, either version 3 of the License, or (at your option) any later version.
 It is distributed WITHOUT ANY WARRANTY; see [LICENSE](LICENSE) for details.
+
+The folder `firmware/` is under other licences: MIT for its own code, © 2026 Mykola Kobzar and contributors, see
+[firmware/LICENSE](firmware/LICENSE) and [firmware/THIRD_PARTY.md](firmware/THIRD_PARTY.md).

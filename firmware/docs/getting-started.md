@@ -4,17 +4,18 @@ For anyone who has a FNIRSI DPS-150 or DPS-150P. Download one file and copy it o
 
 | Your device | Download |
 |---|---|
-| **DPS-150P** | **[Download DPS-150P.bin](https://github.com/mykobzar/dps-150p-open/raw/main/release/DPS-150P.bin)** |
-| **DPS-150** | **[Download DPS-150.bin](https://github.com/mykobzar/dps-150p-open/raw/main/release/DPS-150.bin)** |
+| **DPS-150P** | no 0.5.0 file yet, see [Firmware files](../release/README.md) |
+| **DPS-150** | **[Download DPS-150.bin](https://github.com/xdevapp/dps-150/releases/download/firmware-v0.5.0/DPS-150.bin)** |
 
 An update is the same steps; your settings stay.
 
-**Needs:** the device, a PC, a micro-USB cable that carries data.
+**Needs:** the device, a PC with Windows or Linux, a micro-USB cable that carries data.
 
 > **Before you copy the file**
 >
-> - **There is no way back to the FNIRSI firmware.** DPS-150P: no way back at all. DPS-150: only to the firmware of
->   the twin device Joy-it JT-PSM01 ([recovery.md](recovery.md)).
+> - **Use Windows or Linux, not macOS** ([why](install.md#not-from-macos)).
+> - **The way back:** DPS-150 to FNIRSI V1.3 or to the firmware of the twin device Joy-it JT-PSM01, DPS-150P none
+>   ([recovery.md](recovery.md)).
 > - **Take the file for your own model, and do not rename it.** `DPS-150P.bin` is only for the DPS-150P, `DPS-150.bin`
 >   is only for the DPS-150.
 > - **Do not unplug the cable and do not cut the power while the file is copied.**

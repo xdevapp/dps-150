@@ -20,9 +20,10 @@ Screens are drawn by the firmware's own code on a PC.
    bootloader reads such a name as the address to write to and can overwrite the calibration. Keep the names
    `DPS-150.bin` and `DPS-150P.bin`.
 
-5. **Do not unplug the cable and do not cut the power while the file is copied.** On both models the bootloader
+5. **Copy from Windows or Linux, not from macOS**: [install.md](install.md#not-from-macos).
+6. **Do not unplug the cable and do not cut the power while the file is copied.** On both models the bootloader
    rewrites the last flash sector during an install. On the DPS-150 that sector holds the factory calibration.
-6. **DPS-150P: do not connect the power input or a load until the install has finished.**
+7. **DPS-150P: do not connect the power input or a load until the install has finished.**
 
 The steps are in [install.md](install.md).
 
@@ -105,6 +106,7 @@ every rise: for such a load choose **System → Current range → A only**. See
   controls the device without the server. See [pc/mcp.md](pc/mcp.md).
 - A script that turns the output on and then stops leaves the output on, unless it asks the device to watch the link
   (`OUTP:WATC`, or `powered()` in the Python library). See [pc/python.md](pc/python.md).
-- The vendor's PC program does not work with this firmware: it speaks another protocol.
+- Programs for the factory protocol can set the voltage and turn the output on too:
+  [pc/fnirsi-protocol.md](pc/fnirsi-protocol.md).
 
 Next: [getting-started.md](getting-started.md).

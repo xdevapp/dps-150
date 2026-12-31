@@ -1,7 +1,7 @@
 # What does each version contain?
 
-For someone who takes a prebuilt file or updates. Each entry lists what the firmware of that version does. The files
-are in [release/](release/README.md).
+For someone who takes a prebuilt file or updates. Each entry lists what the firmware of that version does. Where the
+file is: [release/](release/README.md). Up to 0.4.2 this is the history of the base project, dps-150p-open.
 
 ## 0.5.0
 

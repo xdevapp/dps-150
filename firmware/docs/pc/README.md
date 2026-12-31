@@ -19,8 +19,8 @@ cable, and Python 3.11 or newer for the Python parts. The commands on these page
 - The USB ID is `2E3C:5740`, the same as with the factory firmware. This firmware is told apart by its USB strings:
   manufacturer `dps150c`, product `DPS-150 C firmware` or `DPS-150P C firmware`. The USB serial number is 24 hex
   digits and is the same one the command `*IDN?` returns.
-- The vendor's PC program does not work with this firmware: it speaks another protocol. Other programs written for
-  the factory protocol do not work either.
+- The device also answers the binary protocol of the factory firmware: [fnirsi-protocol.md](fnirsi-protocol.md). The
+  PC program of FNIRSI itself has not been tried.
 - Use the port from one program at a time. The Python library locks the port while it has it open.
 
 ## Connect and say hello
@@ -138,8 +138,6 @@ program is gone, use the link watchdog: [scpi.md](scpi.md#link-watchdog), or `po
 
 ## Known limits
 
-- The factory binary protocol is not there. The vendor's PC program and other programs made for the factory firmware
-  do not work with this firmware.
 - One program at a time: while the Python library or the MCP server holds the port, a second one gets
   `cannot open port`.
 - The command to open the factory bootloader from the PC, `SYST:BOOT`, works on the DPS-150 only:

@@ -20,8 +20,8 @@ What these facts mean for you as a user is on a separate page: [factory-firmware
 ## PC protocol
 
 The factory firmware is a USB serial device (CDC) with the ID `2E3C:5740`. It speaks a binary protocol. This
-firmware uses the same USB ID and another protocol (text commands, see [../pc/scpi.md](../pc/scpi.md)), so programs
-for the factory protocol do not work with it.
+firmware uses the same USB ID, has text commands ([../pc/scpi.md](../pc/scpi.md)) and answers the factory protocol as
+well ([../pc/fnirsi-protocol.md](../pc/fnirsi-protocol.md)).
 
 Sources: the protocol description that Joy-it publishes on the
 [JT-PSM01 product page](https://joy-it.net/products/JT-PSM01), and the formal description in

@@ -61,14 +61,28 @@ measurement.
 
 ## Not there
 
-- The binary protocol of the factory firmware. The vendor's PC program and other programs written for that protocol
-  do not work with this firmware.
 - DPS-150P: a command that opens the bootloader. Use the **M** key.
 - DPS-150P: a 15 V USB-PD request. DPS-150: a 28 V request.
-- A way back to the factory firmware: see [recovery.md](recovery.md).
+- A way back to the factory firmware on the DPS-150P, and to the exact factory version on the DPS-150: see
+  [recovery.md](recovery.md).
 - The debug commands `SYST:DEB:DITH`, `SYST:DEB:RAMP` and `SYST:DEB:SEQ`: they answer with error -200.
 
+## What is tested in 0.5.0
+
+| What | How |
+|---|---|
+| Install, start, reading back the flash, factory calibration unchanged | on one DPS-150, copied from Linux |
+| All functions, both models, both languages | on a PC and with the image in an emulator |
+| The checks that compare the C code with opendps150 in Rust (`make test`) | not run for this version |
+| Accuracy of voltage and current in this version | **not measured with a multimeter yet** |
+| Charging a real battery | **not tried yet** |
+| Fuse, soft start, program and cycles with a real load | **not tried yet** |
+| Anything on a real DPS-150P | **not tried** |
+| Return to FNIRSI V1.3 | **not tried**, the file was only compared on a PC |
+
 ## Measured values
+
+These values come from the base project, dps-150p-open 0.4.2. The measuring code is the same.
 
 "Display" is what the device shows and reports to the PC. "Multimeter" is a handheld meter with 6000 counts. The
 devices use their factory calibration.

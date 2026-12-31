@@ -33,8 +33,8 @@ To build only the two images you need Make, the Arm toolchain, newlib and Python
 1. Get the source and go to its top folder.
 
    ```sh
-   git clone https://github.com/mykobzar/dps-150p-open
-   cd dps-150p-open
+   git clone https://github.com/xdevapp/dps-150
+   cd dps-150/firmware
    ```
 
 2. Make a Python environment in the top folder and install the packages. The Makefile uses `.venv/bin/python`
@@ -65,26 +65,15 @@ To build only the two images you need Make, the Arm toolchain, newlib and Python
 
    | Target | Result | For |
    |---|---|---|
-   | `make fw` | `app/build/DPS-150.bin`, 120 832 bytes | **DPS-150 only** |
-   | `make fw150p` | `app/build/DPS-150P.bin`, 126 724 bytes | **DPS-150P only** |
+   | `make fw` | `app/build/DPS-150.bin`, 145 424 bytes | **DPS-150 only** |
+   | `make fw150p` | `app/build/DPS-150P.bin`, 150 792 bytes | **DPS-150P only** |
 
    `check_image.py` (from opendps150) checks the size, the initial stack pointer and the reset vector of the image.
    If it prints `ERROR`, do not install the image.
 
-4. Compare with the released files. With the tool versions of the table the images are byte for byte the files in
-   [`release/`](../../release/README.md).
-
-   ```sh
-   cd build
-   sha256sum -c ../../release/SHA256SUMS
-   ```
-
-   ```text
-   DPS-150.bin: OK
-   DPS-150P.bin: OK
-   ```
-
-   With another compiler version the image works the same, but the checksum differs.
+4. Compare with the released file: `sha256sum build/DPS-150.bin` gives the value in
+   [`release/README.md`](../../release/README.md). The release was built with Arm GNU Toolchain 16.2.Rel1; with another
+   compiler version the image works the same, but the checksum differs.
 
 **Before you install an image that you built**, read [../install.md](../install.md). In short:
 
@@ -254,6 +243,5 @@ Put them on the command line or in a file `app/local.mk`.
 ## Known limits
 
 - The checks do not replace a test on the device: the emulator has no USB and no real power stage.
-- The checksums match `release/SHA256SUMS` only with the compiler and library versions of the table.
 
 Next: [internals.md](internals.md) for how the code is laid out.

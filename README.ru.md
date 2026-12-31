@@ -27,6 +27,17 @@ SwiftUI, без сторонних зависимостей, macOS 14+. Инте
   запрос к `api.github.com` за запуск, больше ничего не отправляется.
 - **Из исходников** — см. ниже.
 
+## Открытая прошивка для прибора (по желанию)
+
+В папке [`firmware/`](firmware/README.md) лежит открытая прошивка для самого DPS-150 на основе
+[dps-150p-open](https://github.com/mykobzar/dps-150p-open): заряд батарей без компьютера, предохранитель по току,
+плавный пуск, программа из шагов напряжения, циклы включения, экраны на английском и русском, кнопки работают и при
+подключённом USB. Приложению она не нужна: оно работает с заводской прошивкой.
+
+Версия 0.5.0 ранняя: сначала прочитайте, [что проверено](firmware/docs/status.md#what-is-tested-in-050) и
+[чем рискуете](firmware/docs/safety.md) (на английском). Ставить её нужно с Windows или Linux, не с macOS. Файл:
+[firmware/release](firmware/release/README.md).
+
 ## Подключение
 
 Подключите DPS-150 кабелем к **micro-USB порту данных** (Type-C у него только для
@@ -160,3 +171,6 @@ Issues и pull request'ы приветствуются; по остальным 
 
 © 2026 Alexey Pazyuk <dev@pazyuk.com>. GNU General Public License версии 3 или (на ваш выбор) более
 поздней — см. [LICENSE](LICENSE). Программа распространяется БЕЗ КАКИХ-ЛИБО ГАРАНТИЙ.
+
+У папки `firmware/` другие лицензии: её собственный код под MIT, © 2026 Mykola Kobzar и участники, см.
+[firmware/LICENSE](firmware/LICENSE) и [firmware/THIRD_PARTY.md](firmware/THIRD_PARTY.md).

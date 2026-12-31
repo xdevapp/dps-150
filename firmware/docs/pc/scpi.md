@@ -632,7 +632,7 @@ a PC.*
 
 ## Known limits
 
-- The factory binary protocol is not there: programs made for the factory firmware do not work.
+- The factory binary protocol works beside SCPI: [fnirsi-protocol.md](fnirsi-protocol.md).
 - Only the last error is kept, not a queue of errors.
 - `*RST` turns the output off and resets nothing else. `*CLS`, `*OPC?` and the other `*` commands are not there.
 - The stream is text, 10 lines a second. A faster or a binary stream is not there.
