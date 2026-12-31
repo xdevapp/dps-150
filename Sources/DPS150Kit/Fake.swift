@@ -37,6 +37,7 @@ public final class FakeDPS150 {
     private var last = monotonic()
 
     public var outputOn: Bool { q.sync { outOn } }
+    public func protection(_ reg: UInt8) -> Double { q.sync { prot[reg]! } }
 
     public init(speedup: Double = 60, cellCapacityAh: Double = 0.8, startSoc: Double = 0.15) {
         var fds: [Int32] = [0, 0]

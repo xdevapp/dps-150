@@ -220,16 +220,64 @@ final class KitTests: XCTestCase {
         XCTAssertFalse(fake.outputOn, "после estop выход не должен включиться")
         XCTAssertEqual(lock.withLock { finished.map(\.1) }, [false])
 
-        // the pre-charge protections are remembered once and handed out once
-        XCTAssertNotNil(defaults.dictionary(forKey: "protBackup")?[String(Reg.ovp)])
-        XCTAssertEqual(e.takeProtBackup()[Reg.ovp], 31)
-        XCTAssertFalse(e.hasProtBackup)
+        // the pre-charge protections come back by themselves
+        waitUntil(5, "protections restored") { fake.protection(Reg.ovp) == 31 && abs(fake.protection(Reg.ocp) - 5.2) < 0.001 }
+        XCTAssertEqual(defaults.dictionary(forKey: "protBackup")?.count, 0)
 
         // and a full charge through the engine still ends on the taper
         try e.startCharge(p, guards: false)
         waitUntil(60, "charge finished") { lock.withLock { finished.count == 2 } }
         XCTAssertTrue(lock.withLock { finished[1].1 }, lock.withLock { finished[1].0 })
         XCTAssertFalse(fake.outputOn)
+        e.disconnect()
+    }
+
+    /// OVP follows a voltage set by hand upwards, never downwards, and stays put during a charge.
+    func testOvpFollowsManualVoltage() throws {
+        let (e, fake, _) = makeEngine(speedup: 1)
+        waitUntil(2, "dump") { e.snapshot.ovp != nil }
+        try e.setProtection(Reg.ovp, 4.5)   // left over from a charge
+        waitUntil(2, "low OVP") { e.snapshot.ovp == 4.5 }
+        try e.set(v: 12)
+        try e.set(v: 5)                     // right behind it: the raised OVP must not drop
+        waitUntil(2, "raised") { fake.protection(Reg.ovp) == 13 }
+        Thread.sleep(forTimeInterval: 0.5)
+        XCTAssertEqual(fake.protection(Reg.ovp), 13)
+        XCTAssertEqual(e.snapshot.setVoltage, 5)
+
+        try e.setProtection(Reg.ovp, 4.5)
+        waitUntil(2, "low OVP again") { e.snapshot.ovp == 4.5 }
+        try e.setOutput(true)               // the setpoint was already there
+        waitUntil(2, "output on") { fake.outputOn }
+        XCTAssertEqual(fake.protection(Reg.ovp), 6)
+        try e.set(v: 30)
+        waitUntil(2, "set 30") { e.snapshot.setVoltage == 30 }
+        XCTAssertEqual(fake.protection(Reg.ovp), 30)
+        try e.setOutput(false)
+
+        try e.startCharge(ChargeParams(v: 4.2, i: 0.4, cutoff: 0.08, maxMin: 240), guards: true)
+        waitUntil(3, "charging") { fake.outputOn && e.snapshot.setVoltage == Double(Float(4.2)) }
+        XCTAssertThrowsError(try e.set(v: 12))
+        Thread.sleep(forTimeInterval: 2.5)  // a dump or two
+        XCTAssertEqual(fake.protection(Reg.ovp), 4.5, accuracy: 0.001)
+        e.stopCharge()
+        waitUntil(5, "restored") { fake.protection(Reg.ovp) == 30 }
+        XCTAssertFalse(fake.outputOn)
+        e.disconnect()
+    }
+
+    func testProtectionsWaitForOutputOff() throws {
+        let (e, fake, defaults) = makeEngine(speedup: 1)
+        waitUntil(2, "dump") { e.snapshot.ovp != nil }
+        try e.setProtection(Reg.ovp, 4.5)
+        try e.set(v: 4.2)
+        try e.setOutput(true)
+        waitUntil(2, "output on") { e.snapshot.outputOn }
+        defaults.set([String(Reg.ovp): 31.0], forKey: "protBackup")   // as after a crash mid-charge
+        Thread.sleep(forTimeInterval: 2.5)
+        XCTAssertEqual(fake.protection(Reg.ovp), 4.5)
+        try e.setOutput(false)
+        waitUntil(5, "restored") { fake.protection(Reg.ovp) == 31 }
         e.disconnect()
     }
 

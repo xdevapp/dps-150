@@ -67,11 +67,11 @@ can try everything, including a full charge.
   - emergency stop on a tripped protection, voltage 0.15 V above target, timeout,
     lost connection, or if no current ever flows;
   - offers to set OVP and OCP slightly above the target voltage and charge current
-    as a hardware safeguard, and to restore the previous values when you switch
-    back to power supply mode;
+    as a hardware safeguard; the previous values come back after the charge;
   - macOS notification with sound when done; the Mac does not sleep while charging.
 - **Protections:** OVP, OCP, OPP, OTP, LVP — read and write, on the charger screen
-  and in Settings (⌘,).
+  and in Settings (⌘,). When you set a voltage above the OVP threshold by hand, OVP moves up
+  with it (1 V above, 30 V at most); it never moves down by itself.
 - **Device** (in Settings): model and versions, output limits, brightness, volume.
 - **Bridge mode** (Settings → Bridge, experimental): the Mac shares the device on the
   local network so that the iPad and iPhone app in `ios/` can show and control it — large readouts,

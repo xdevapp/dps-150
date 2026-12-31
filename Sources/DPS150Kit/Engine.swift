@@ -207,6 +207,7 @@ public final class Engine {
         guard let kind = apply(f, to: &state) else { return }
         emit(.frame(state, kind, reg: f.reg))
         charger.onUpdate(state, kind)
+        if kind == .dump { restoreProtections() }
     }
 
     // ---- soft limits ---------------------------------------------------------
@@ -280,7 +281,10 @@ public final class Engine {
         try q.sync {
             let dev = try manual()
             try check(v: v, i: i)
-            if let v { dev.setVoltage(v) }
+            if let v {
+                raiseOvp(dev, for: v)
+                dev.setVoltage(v)
+            }
             if let i { dev.setCurrent(i) }
         }
     }
@@ -295,8 +299,21 @@ public final class Engine {
             }
             // setpoints dialed in with the knob (or older than the limits) count too
             if on { try check(v: state.setVoltage, i: state.setCurrent) }
+            if on, let v = state.setVoltage { raiseOvp(dev, for: v) }
             dev.setOutput(on)
         }
+    }
+
+    /// An OVP below the setpoint (left over from a charge) trips as soon as the output is on.
+    /// Only upwards, only for manual control: during a charge the OVP guards the cell.
+    private func raiseOvp(_ dev: Device, for v: Double) {
+        guard let ovp = state.ovp, ovp < v + 0.1 else { return }
+        let new = min(v + 1, 30)   // 30 V is the highest OVP the device takes
+        guard new > ovp else { return }
+        dev.set(Reg.ovp, new)
+        state.ovp = new            // the next command must not wait for the dump
+        let key = String(Reg.ovp)
+        if let old = protBackup[key], old < new { protBackup[key] = new }
     }
 
     /// Emergency stop: output off ahead of everything queued, the charge is aborted. Idempotent.
@@ -322,6 +339,7 @@ public final class Engine {
         try q.sync {
             guard (Reg.ovp...Reg.lvp).contains(reg) else { return }
             try device().set(reg, value)
+            protBackup[String(reg)] = nil   // chosen by hand: do not restore over it
         }
     }
 
@@ -347,21 +365,21 @@ public final class Engine {
     }
 
     /// The protections as they were before a charge wrote its own (key — register number).
-    /// Kept in UserDefaults so that the reminder survives an app restart.
+    /// Kept in UserDefaults so that they are restored even after an app restart.
     private var protBackup: [String: Double] {
         get { defaults.dictionary(forKey: "protBackup") as? [String: Double] ?? [:] }
         set { defaults.set(newValue, forKey: "protBackup") }
     }
 
-    public var hasProtBackup: Bool { q.sync { !protBackup.isEmpty } }
-
-    /// Returns the saved pre-charge protections and forgets them (the client asks once).
-    public func takeProtBackup() -> [UInt8: Double] {
-        q.sync {
-            let b = protBackup
-            protBackup = [:]
-            return Dictionary(uniqueKeysWithValues: b.compactMap { k, v in UInt8(k).map { ($0, v) } })
-        }
+    /// Puts the pre-charge protections back. Waits for a dump with the output off: after a
+    /// crash or a lost link the device may still be charging, and then the guards must stay.
+    private func restoreProtections() {
+        guard let dev, !charger.active, !state.outputOn else { return }
+        let b = protBackup
+        guard !b.isEmpty else { return }
+        protBackup = [:]
+        for (key, v) in b { if let reg = UInt8(key) { dev.set(reg, v) } }
+        if let ovp = b[String(Reg.ovp)] { state.ovp = ovp }
     }
 
     /// guards: write `chargeGuards` first (the client asks the user).
