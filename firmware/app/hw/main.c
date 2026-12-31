@@ -2,6 +2,7 @@
 #include "at32.h"
 #include "board.h"
 #include "device.h"
+#include "fnirsi.h"
 #include "fn_fonts.h"
 #include "input.h"
 #include "app.h"
@@ -18,6 +19,13 @@ bool hw_usb_host(void) { return usb_configured(); }
 static device_t dev;
 static app_t app;
 static fn_ctx ui;
+static fnirsi_t fnirsi;
+
+static void frame_send(const uint8_t *p, uint32_t n, bool must)
+{
+    if (must) usb_write((const char *)p, n); else usb_write_try((const char *)p, n);
+}
+static bool frame_byte(uint8_t c) { return fnirsi_feed(&fnirsi, &dev, c, millis()); }
 
 static void lcd_state(bool sleep)
 {
@@ -55,6 +63,7 @@ int main(void)
     cfg.theme = light ? FN_LIGHT : FN_DARK;
     if (fn_init(&ui, &cfg)) for (;;) usb_poll();
     app_init(&app, &dev, millis());
+    fnirsi_init(&fnirsi, frame_send);
     fn_frame(&ui, app_draw, &app);
     lcd_refresh();
     buzzer_play(startup, 3, dev.sound.volume);
@@ -84,12 +93,13 @@ int main(void)
         enc = e;
         app_step(&app, &in);
 
-        for (int n; (n = usb_line(line, sizeof line)) > 0; ) {
+        for (int n; (n = usb_line(line, sizeof line, frame_byte)) > 0; ) {
             out_t o;
             out_init(&o, text, sizeof text);
             device_line(&dev, line, (size_t)n, &o);
             usb_write(text, (uint32_t)o.n);
         }
+        fnirsi_poll(&fnirsi, &dev, usb_open(), now);
         if (dev.shot_request) {
             dev.shot_request = false;
             shot_at = millis();

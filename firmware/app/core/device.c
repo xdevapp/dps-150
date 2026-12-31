@@ -370,6 +370,16 @@ void device_stream(const device_t *d, out_t *o)
     out_str(o, !d->on ? ",OFF\n" : d->cc ? ",CC\n" : ",CV\n");
 }
 
+scpi_error_t device_output(device_t *d, bool on)
+{
+    if (!(on ? d->policy.usb_on : d->policy.usb_off)) return SCPI_PROTECTED;
+    if (!on) { device_off(d, WHY_PC); return SCPI_OK; }
+    device_ovp_follow(d);
+    device_apply(d);                                /* "VOLT 3;OUTP ON" in one line */
+    if (!hw_output_is_on()) device_auto_restart(d); /* OFF;ON between two measurements also counts as a new turn-on */
+    return hw_output_on() ? SCPI_OK : SCPI_EXECUTION;
+}
+
 static scpi_error_t run(device_t *d, const scpi_cmd_t *c, out_t *o)
 {
     uint32_t uid[3];
@@ -390,13 +400,7 @@ static scpi_error_t run(device_t *d, const scpi_cmd_t *c, out_t *o)
     case CMD_GET_VOLT: out_float(o, setpoint_volts(d->sp), 3); break;
     case CMD_GET_CURR: out_float(o, setpoint_amps(d->sp), 3); break;
     case CMD_SET_OUTPUT:
-        if (!(c->u ? d->policy.usb_on : d->policy.usb_off)) return SCPI_PROTECTED;
-        if (!c->u) { device_off(d, WHY_PC); break; }
-        device_ovp_follow(d);
-        device_apply(d);                            /* "VOLT 3;OUTP ON" in one line */
-        if (!hw_output_is_on()) device_auto_restart(d);     /* OFF;ON between two measurements also counts as a new turn-on */
-        if (!hw_output_on()) return SCPI_EXECUTION;
-        break;
+        return device_output(d, c->u != 0);
     case CMD_GET_REASON: out_str(o, reason(d)); break;
     case CMD_SET_WATCHDOG: d->link_s = c->u; break;
     case CMD_GET_WATCHDOG: out_u32(o, d->link_s); break;

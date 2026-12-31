@@ -55,7 +55,7 @@ void lcd_write(void *user, int x, int y, int w, int h, const uint16_t *px);
 
 void usb_init(void);
 void usb_poll(void);
-int usb_line(char *buf, int cap);       /* length of a complete line, or -1 */
+int usb_line(char *buf, int cap, bool (*binary)(uint8_t c));       /* length of a complete line, or -1 */
 bool usb_write(const char *s, uint32_t n);
 void usb_write_try(const char *s, uint32_t n);          /* does not wait; data that does not fit is dropped */
 bool usb_configured(void), usb_open(void);

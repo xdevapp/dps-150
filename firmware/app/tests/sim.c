@@ -13,6 +13,7 @@
 #include <unistd.h>
 #include <math.h>
 #include "device.h"
+#include "fnirsi.h"
 #include "range.h"
 #include "shot.h"
 #include "fn_fonts.h"
@@ -68,6 +69,7 @@ static bool put(const char *s, uint32_t n)
     }
     return true;
 }
+static void frame_send(const uint8_t *p, uint32_t n, bool must) { (void)must; (void)put((const char *)p, n); }
 static int cut;                                             /* "!CUT n": a key press aborts the next n screenshots */
 static bool stop(void) { return cut > 0; }
 static void lcd(void *u, int x, int y, int w, int h, const uint16_t *px) { (void)u; (void)x; (void)y; (void)w; (void)h; (void)px; }
@@ -96,6 +98,7 @@ int main(int argc, char **argv)
     fn_config cfg = { 320, 240, FN_CLASS_S, FN_DARK, strip, FN_STRIP_BYTES / 2, ops, 360, lcd, 0, { &fn_font_text15, &fn_font_text17, &fn_font_text20, &fn_font_num37, &fn_font_num46, 0 } };
     if (fn_init(&ui, &cfg)) return 2;
     app_init(&app, &d, ms());
+    static fnirsi_t fn; fnirsi_init(&fn, frame_send);
     size_t n = 0;
     for (uint32_t seen = ms();;) {
         struct pollfd p = { m, POLLIN, 0 };
@@ -107,6 +110,7 @@ int main(int argc, char **argv)
             if (d.stream) { out_init(&o, text, sizeof text); device_stream(&d, &o); if (write(m, text, o.n) < 0) d.stream = false; }
         }
         for (char c; read(m, &c, 1) == 1;) {
+            if (fnirsi_feed(&fn, &d, (uint8_t)c, now)) { n = 0; continue; }
             if (c != '\n' && c != '\r') { if (n < sizeof line - 1) line[n++] = c; continue; }
             line[n] = 0;
             if (line[0] == '!') {
@@ -123,6 +127,7 @@ int main(int argc, char **argv)
         }
         input_t in = { 0, 0, 0, 0, now };
         app_step(&app, &in);
+        fnirsi_poll(&fn, &d, true, now);
         device_apply(&d); device_poll(&d, now, false);
     }
 }

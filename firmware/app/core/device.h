@@ -83,6 +83,7 @@ enum { WHY_NONE, WHY_KEY = AUTO_LINK + 1, WHY_PC, WHY_CAL, WHY_FAULT };
 #define AUTO_ARM 10                         /* 1 s: charging the capacitors does not count as a load */
 #define AUTO_LOW_MS 10000u                  /* the current must stay below the limit for this long */
 void device_off(device_t *d, uint8_t why);  /* switch off and remember the reason, if the output was on */
+scpi_error_t device_output(device_t *d, bool on);       /* the PC switches the output, by either protocol */
 void device_auto_restart(device_t *d);      /* start counting again */
 void device_stats_reset(device_t *d);       /* counters, time, min and max */
 

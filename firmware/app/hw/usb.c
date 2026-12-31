@@ -25,12 +25,13 @@ bool usb_configured(void) { return tud_mounted(); }
 bool usb_open(void) { return tud_cdc_connected(); }
 void usb_poll(void) { tud_task(); }
 
-int usb_line(char *buf, int cap)
+int usb_line(char *buf, int cap, bool (*binary)(uint8_t c))
 {
     static char line[320];
     static int n;
     static bool skip;
     for (int c; tud_cdc_available() && (c = tud_cdc_read_char()) >= 0; ) {
+        if (binary((uint8_t)c)) { n = 0; skip = false; continue; }  /* a frame of the factory protocol: whatever stood before it was not a line */
         if (c != '\n' && c != '\r') {
             if (n < (int)sizeof line) line[n++] = (char)c; else skip = true;    /* a line that is too long is discarded */
             continue;

@@ -2,6 +2,7 @@
 #include "common.h"
 #include "device.h"
 #include "app.h"
+#include "fnirsi.h"
 #include "fn_fonts.h"
 
 static uint32_t pd, played;
@@ -110,6 +111,50 @@ static void t_device(const uint8_t *page)
         out_init(&o, t, sizeof t); device_line(&d, q, (size_t)n, &o);
         CHECK(o.n < sizeof t && strlen(t) == o.n && d.sp.v_mv <= V_MAX_MV && d.sp.i_ma <= I_MAX_MA, "values within limits");
     }
+}
+
+/* The factory protocol: frames as the Mac application sends them */
+static uint8_t fout[4096]; static uint32_t fout_n;
+static void fsend(const uint8_t *p, uint32_t n, bool must) { (void)must; CHECK(fout_n + n <= sizeof fout, "reply too long"); memcpy(fout + fout_n, p, n); fout_n += n; }
+static fnirsi_t fr;
+static void fput(uint8_t cmd, uint8_t reg, const void *data, uint8_t n)
+{
+    uint8_t b[40] = { 0xF1, cmd, reg, n }, sum = (uint8_t)(reg + n); memcpy(b + 4, data, n);
+    for (int i = 0; i < n; i++) sum = (uint8_t)(sum + b[4 + i]);
+    b[4 + n] = sum; fout_n = 0;
+    for (int i = 0; i < n + 5; i++) CHECK(fnirsi_feed(&fr, &d, b[i], 0), "byte %d of a frame", i);
+}
+static void fset(uint8_t reg, float v) { fput(0xB1, reg, &v, 4); }
+static float fval(int off) { float v; memcpy(&v, fout + 4 + off, 4); return v; }
+static void t_fnirsi(const uint8_t *page)
+{
+    static uint8_t blank[0x800]; memset(blank, 0xFF, sizeof blank); device_load(&d, page, blank);
+    float pin[PIN_COUNT]; vin = 20.0f; load = 1e9f; pw_on = false; pw_trip.fault = 0; device_apply(&d); pins(pin); device_measure(&d, pin, 0); device_measure(&d, pin, 100);
+    fnirsi_init(&fr, fsend);
+    fset(0xC1, 4.2f); fset(0xC2, 0.4f); CHECK(d.sp.v_mv == 4200 && d.sp.i_ma == 400, "setpoint");
+    fset(0xC1, NAN); fset(0xC1, -1.0f); fset(0xC1, 30.1f); fset(0xC2, 5.2f); fset(0xC0, 1.0f); fset(0xC3, 1.0f); CHECK(d.sp.v_mv == 4200 && d.sp.i_ma == 400, "values out of range are ignored");
+    d.save_pending = false; fset(0xD1, 4.5f); CHECK(limit_units(LIM_OVP, &d.limits) == 450 && d.save_pending, "OVP");
+    d.save_pending = false; fset(0xD1, 4.5f); CHECK(!d.save_pending, "the same value is not saved again"); fset(0xD1, NAN); CHECK(limit_units(LIM_OVP, &d.limits) == 450, "NaN limit");
+    fset(0xC5, 3.3f); fset(0xD0, 0.5f); CHECK(d.presets[0].v_mv == 3300 && d.presets[5].i_ma == 500, "memory cells");
+    uint8_t z = 0, one1 = 1;
+    fput(0xA1, 0xFF, &z, 1); CHECK(fout_n == 144 && fout[0] == 0xF0 && fout[1] == 0xA1 && fout[2] == 0xFF && fout[3] == 139, "dump of %u bytes", fout_n);
+    CHECK(fabsf(fval(0) - 20.0f) < 0.1f && fval(4) == 4.2f && fval(8) == 0.4f && fval(28) == 3.3f && fval(72) == 0.5f && fval(76) == 4.5f, "dump");
+    CHECK(fout[4 + 98] == 1 && fout[4 + 107] == 0 && fout[4 + 108] == 0 && fval(115) == 5.1f && fval(119) == 30.0f && fval(135) == 30.0f, "dump, tail");
+    for (uint8_t b = 1; b <= 10; b++) { fput(0xB1, 0xD6, &b, 1); fput(0xA1, 0xD6, &z, 1); CHECK(fout[4] == b, "brightness %u -> %u", b, fout[4]); }
+    fput(0xA1, 0xDE, &z, 1); CHECK(fout[3] == 7 && !memcmp(fout + 4, "DPS-150", 7), "model");
+    fput(0xB1, 0xDB, &one1, 1); CHECK(pw_on && pw_sp.v_mv == 4200, "output on with the setpoint just sent");
+    fput(0xB1, 0xDB, &z, 1); CHECK(!pw_on && d.why == WHY_PC, "output off");
+    d.policy.usb_on = false; fput(0xB1, 0xDB, &one1, 1); CHECK(!pw_on, "the PC may not turn on"); d.policy.usb_on = true;
+    fout_n = 0; fnirsi_poll(&fr, &d, true, 1000); CHECK(!fout_n, "silent without a session");
+    fput(0xC1, 0, &one1, 1); fnirsi_poll(&fr, &d, true, 0); CHECK(fout_n == 18, "state at once"); fout_n = 0; fnirsi_poll(&fr, &d, true, 499); CHECK(!fout_n, "nothing in between"); fnirsi_poll(&fr, &d, true, 500); CHECK(fout_n == 9 * 4 + 17, "readings %u", fout_n);
+    pw_trip.fault = FAULT_HANG; fout_n = 0; fnirsi_poll(&fr, &d, true, 510); CHECK(fout_n == 6 && fout[2] == 0xDC && fout[4] == 6, "fault"); pw_trip.fault = 0;
+    fnirsi_poll(&fr, &d, false, 520); CHECK(!fr.session, "closing the port ends the session");
+    /* text and frames on one port */
+    for (const char *s = "*IDN?\n"; *s; s++) CHECK(!fnirsi_feed(&fr, &d, (uint8_t)*s, 1000), "text");
+    fnirsi_feed(&fr, &d, 0xF1, 1000); fnirsi_feed(&fr, &d, 0xA1, 1000); CHECK(!fnirsi_feed(&fr, &d, 'V', 1300), "half a frame does not swallow the text after it");
+    static const uint8_t junk[] = { 0xF1, 0xB1, 0xF1, 0xA1, 0xFF, 1, 0, 0 }; fout_n = 0; for (size_t i = 0; i < sizeof junk; i++) fnirsi_feed(&fr, &d, junk[i], 2000); CHECK(fout_n == 144, "a frame after a broken one");
+    for (int i = 0; i < 300000; i++) { static const uint8_t w[] = { 0xF1, 0xA1, 0xB1, 0xC1, 0xC2, 0xD1, 0xDB, 0xFF, 0, 1, 4 }; fout_n = 0; fnirsi_feed(&fr, &d, rnd() % 4 ? w[rnd() % 11] : (uint8_t)rnd(), 3000); CHECK(d.sp.v_mv <= V_MAX_MV && d.sp.i_ma <= I_MAX_MA && fr.n < sizeof fr.buf, "garbage"); }
+    pw_on = false; pw_trip.fault = 0;
 }
 
 static uint16_t lcd[2][320 * 240]; static int target;
@@ -317,6 +362,6 @@ int main(int argc, char **argv)
     static uint8_t page[STOCK_PAGE_LEN]; FILE *f = argc > 2 ? fopen(argv[2], "rb") : NULL;
     if (!f || fread(page, 1, sizeof page, f) != sizeof page) return puts("unit DIR PAGE"), 2;
     fclose(f);
-    t_fmt(); t_device(page); t_app(argv[1], page); t_cal(argv[1], page); t_autooff(argv[1], page);
+    t_fmt(); t_device(page); t_fnirsi(page); t_app(argv[1], page); t_cal(argv[1], page); t_autooff(argv[1], page);
     printf("commands and screens: OK, checks: %lu\n", n_checks);
 }

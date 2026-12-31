@@ -219,6 +219,7 @@ static void press(int k, bool longp)
 }
 static void pick(int item, int option)
 {
+    app2.asleep = false; app2.active_at = now2;             /* the screen may have gone to sleep meanwhile */
     app2.screen = SCR_LIST; app2.page = PAGE_SYSTEM; app2.focus[PAGE_SYSTEM] = (uint8_t)item; app2.first = (uint8_t)(item - 4);
     press(K_SWAP, false); CHECK(app2.screen == SCR_CHOICE, "choice screen");
     input_t in = { 0, 0, 0, option - app2.option, now2 += 20 }; app_step(&app2, &in);
