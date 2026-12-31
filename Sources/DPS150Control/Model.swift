@@ -134,24 +134,7 @@ private func savePanel(_ title: String, _ name: String) -> URL? {
     var protEdit: [UInt8: Double] = [:]
     /// UI mode: 0 — power supply, 1 — charger.
     var tab = UserDefaults.standard.integer(forKey: "mode") {
-        didSet {
-            UserDefaults.standard.set(tab, forKey: "mode")
-            // async: didSet comes from a SwiftUI update, a modal alert must not be shown from there
-            if tab == 0 { DispatchQueue.main.async { self.offerProtRestore() } }
-        }
-    }
-    /// In power supply mode the charging OVP/OCP get in the way — remind and offer to restore the previous ones.
-    private func offerProtRestore() {
-        guard tab == 0, !charging, connected else { return }
-        // ask once; taken (cleared) before the dialog — new dumps keep arriving while it is open
-        let backup = engine.takeProtBackup()
-        guard !backup.isEmpty else { return }
-        let text = [(Reg.ovp, state.ovp, "OVP = %.2f В (сейчас %.2f)"), (Reg.ocp, state.ocp, "OCP = %.2f А (сейчас %.2f)")]
-            .compactMap { reg, now, f in backup[reg].map { L(f, $0, now ?? 0) } }
-            .joined(separator: ", ")
-        if confirm(L("После заряда на приборе остались зарядные защиты. Вернуть прежние: %@?", text)) {
-            for (reg, v) in backup { try? engine.setProtection(reg, v) }
-        }
+        didSet { UserDefaults.standard.set(tab, forKey: "mode") }
     }
 
     // plot
@@ -332,8 +315,6 @@ private func savePanel(_ title: String, _ name: String) -> URL? {
         }
         if kind == .dump || reg == Reg.voltageSet || reg == Reg.currentSet { syncSetpoints() }
         if kind == .dump {
-            // the app was restarted in power supply mode — the reminder about charging protections
-            if engine.hasProtBackup { DispatchQueue.main.async { self.offerProtRestore() } }
             // As with setpoints: the field is updated only when the value changed in the device.
             for (reg, v) in [Reg.ovp: s.ovp, Reg.ocp: s.ocp, Reg.opp: s.opp, Reg.otp: s.otp, Reg.lvp: s.lvp] {
                 if let v, v != devProt[reg] {
