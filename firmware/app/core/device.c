@@ -76,7 +76,7 @@ void device_cal_update(device_t *d)
     if (d->extra.i_ua.k > 0.0f || d->extra.i_ma.k > 0.0f) d->cal_user = true;
 #endif
 }
-static setpoints_t setpoint_now(const device_t *d) { return caljob_active(&d->job) ? d->job.plan[d->job.step] : d->sp; }
+static setpoints_t setpoint_now(const device_t *d) { return d->charge.state == CHG_RUN ? d->charge.plan.sp : caljob_active(&d->job) ? d->job.plan[d->job.step] : d->sp; }
 #define OVP_ABOVE 1.0f                              /* V over the setpoint after a raise */
 void device_ovp_follow(device_t *d)
 {
@@ -87,13 +87,37 @@ void device_ovp_follow(device_t *d)
 }
 void device_apply(device_t *d)
 {
+    if (device_charging(d)) d->sp = d->charge.plan.sp;              /* nothing changes the setpoint of a charge, and it is still there afterwards */
     /* only when the voltage changes: an OVP deliberately set below it later stays as it is until the next turn-on */
     if (d->sp.v_mv != d->ovp_for_mv) { d->ovp_for_mv = d->sp.v_mv; device_ovp_follow(d); }
 #if HAS_RANGES
     if (caljob_active(&d->job)) hw_range_floor(d->job.kind == CALJ_MA ? RANGE_MA : d->job.kind == CALJ_UA ? RANGE_UA : RANGE_A);
     else hw_range_floor(d->zero == ZERO_UA ? RANGE_UA : d->zero == ZERO_MA ? RANGE_MA : d->a_only ? RANGE_A : RANGE_UA);
 #endif
-    if (d->has_cal && d->has_limits) hw_power_set(setpoint_now(d), &d->limits, &d->cal_now);
+    if (!d->has_cal || !d->has_limits) return;
+    limits_t l = device_charging(d) ? charge_limits(&d->charge.plan, &d->limits) : d->limits;
+    hw_power_set(setpoint_now(d), &l, &d->cal_now);
+}
+bool device_charging(device_t *d)
+{
+    if (d->charge.state == CHG_RUN && !hw_output_is_on()) d->charge.state = CHG_OFF;
+    return d->charge.state == CHG_RUN;
+}
+charge_start_t device_charge_start(device_t *d, const charge_plan_t *p)
+{
+    const float v = setpoint_volts(p->sp);
+    if (hw_output_is_on() || caljob_active(&d->job)) return CHARGE_BUSY;
+    if (!d->has_cal || !d->has_limits || !d->measured) return CHARGE_NO_CAL;
+    if (!(d->v_in >= v + 0.3f)) return CHARGE_LOW_INPUT;            /* also when the battery alone powers the device */
+    if (!(d->v_out <= v + 0.15f)) return CHARGE_BATTERY_HIGH;       /* the output shows the battery even when it is off: wrong type chosen */
+    d->sp = p->sp;
+    device_stats_reset(d);
+    charge_begin(&d->charge, p);
+    limits_t l = charge_limits(p, &d->limits);
+    hw_power_set(p->sp, &l, &d->cal_now);                           /* before the turn-on: the output starts with these */
+    if (hw_output_on()) return CHARGE_OK;
+    d->charge.state = CHG_IDLE;
+    return CHARGE_NO_START;
 }
 
 #if HAS_RANGES
@@ -153,6 +177,7 @@ void device_off(device_t *d, uint8_t why)
 {
     if (hw_output_is_on()) d->why = why;
     hw_output_off();
+    (void)device_charging(d);                       /* OFF;ON in one go must not continue the charge */
 }
 static void why_fault(device_t *d)
 {
@@ -161,7 +186,7 @@ static void why_fault(device_t *d)
 }
 static const char *reason(device_t *d)
 {
-    static const char *const name[] = { "NONE", "TIME", "CHARGE", "CURRENT", "LINK", "KEY", "PC", "CAL", "?", "OVP", "OCP", "OPP", "OTP", "LVP", "HANG", "FAST", "CC" };
+    static const char *const name[] = { "NONE", "TIME", "CHARGE", "CURRENT", "LINK", "KEY", "PC", "CAL", "BATTERY", "?", "OVP", "OCP", "OPP", "OTP", "LVP", "HANG", "FAST", "CC" };
     _Static_assert(sizeof name / sizeof *name == WHY_FAULT + FAULT_CC_LOST + 1, "reasons");
     if (hw_output_is_on()) return "ON";
     why_fault(d);
@@ -180,7 +205,7 @@ static void link_feed(device_t *d, uint32_t now)
 void device_auto_restart(device_t *d) { d->off_ms = d->off_low_ms = 0; d->off_ah = 0; d->off_seen = 0; }
 static void auto_feed(device_t *d, uint32_t dt)
 {
-    if (!d->on || caljob_active(&d->job)) { device_auto_restart(d); return; }
+    if (!d->on || caljob_active(&d->job) || d->charge.state == CHG_RUN) { device_auto_restart(d); return; }     /* a charge has its own stops */
     d->off_ms += dt;
     d->off_ah += (double)d->i_out * (double)dt / 3600000.0;
     bool low = d->i_out < d->off_limit.amps;
@@ -214,6 +239,7 @@ void device_measure(device_t *d, const float pin[PIN_COUNT], uint32_t now)
         d->on_ms += dt; d->ah += (double)m.i_out * h; d->wh += (double)meas_power(&m) * h;
     }
     if (m.has_out && !caljob_active(&d->job)) stats_feed(d);
+    if (device_charging(d) && charge_feed(&d->charge, d->v_in, d->v_out, d->i_out, d->cc, dt) != CHG_RUN) device_off(d, WHY_CHARGE);
     if (m.has_out) auto_feed(d, dt);
     link_feed(d, now);
     if (d->job.state == CALJ_RESULT && d->job.kind == CALJ_VOLT && d->cal_level != d->job_level) d->job.state = CALJ_STOPPED;    /* the input level changed: the result would be saved to the wrong level */
@@ -374,7 +400,7 @@ scpi_error_t device_output(device_t *d, bool on)
 {
     if (!(on ? d->policy.usb_on : d->policy.usb_off)) return SCPI_PROTECTED;
     if (!on) { device_off(d, WHY_PC); return SCPI_OK; }
-    device_ovp_follow(d);
+    if (!device_charging(d)) device_ovp_follow(d);
     device_apply(d);                                /* "VOLT 3;OUTP ON" in one line */
     if (!hw_output_is_on()) device_auto_restart(d); /* OFF;ON between two measurements also counts as a new turn-on */
     return hw_output_on() ? SCPI_OK : SCPI_EXECUTION;
@@ -393,6 +419,7 @@ static scpi_error_t run(device_t *d, const scpi_cmd_t *c, out_t *o)
     case CMD_RESET: if (!d->policy.usb_off) return SCPI_PROTECTED; device_off(d, WHY_PC); break;
     case CMD_SET_VOLT: case CMD_SET_CURR: {
         bool v = c->id == CMD_SET_VOLT;
+        if (device_charging(d)) return SCPI_CONFLICT;
         if (!(c->a >= 0.0f && c->a <= (v ? 30.0f : 5.1f))) return SCPI_OUT_OF_RANGE;
         d->sp = v ? setpoints_from_float(c->a, setpoint_amps(d->sp)) : setpoints_from_float(setpoint_volts(d->sp), c->a);
         break;
@@ -477,7 +504,7 @@ static scpi_error_t run(device_t *d, const scpi_cmd_t *c, out_t *o)
         else put_pair(o, setpoint_volts(p), setpoint_amps(p), 3);
         break;
     }
-    case CMD_LOAD_PRESET: d->sp = d->presets[c->index]; break;
+    case CMD_LOAD_PRESET: if (device_charging(d)) return SCPI_CONFLICT; d->sp = d->presets[c->index]; break;
     case CMD_SET_LIMIT: if (!d->has_limits) return SCPI_CONFLICT; limit_set((limit_item_t)c->index, &d->limits, c->a); break;
     case CMD_GET_LIMIT: if (d->has_limits) out_float(o, limit_get((limit_item_t)c->index, &d->limits), 3); break;
     case CMD_SAVE: case CMD_CAL_SAVE:

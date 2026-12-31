@@ -3,6 +3,7 @@
 #define DEVICE_H
 #include "config.h"
 #include "caljob.h"
+#include "charge.h"
 #include "fmt.h"
 #include "limits.h"
 #include "protect.h"
@@ -66,6 +67,7 @@ typedef struct {
     bool on_event;                          /* the output has just turned on */
     caljob_t job;                           /* multimeter calibration; while it runs, it supplies the setpoint instead of sp */
     int8_t job_level;
+    charge_t charge;                        /* while it runs, it supplies the setpoint and OVP, OCP instead of sp and limits */
     bool stream;                            /* a DATA line after every measurement */
     bool shot_request;                      /* send a screenshot after the reply */
     bool boot_request;                      /* jump to the bootloader after the reply */
@@ -79,7 +81,7 @@ void hw_range_floor(range_t r);             /* finest range allowed */
 #endif
 typedef enum { AUTO_NONE, AUTO_TIME, AUTO_CHARGE, AUTO_CURRENT, AUTO_LINK } auto_off_t;      /* LINK: the PC went silent */
 /* Why the output is off. The first values match auto_off_t; WHY_FAULT + fault_t is a protection trip */
-enum { WHY_NONE, WHY_KEY = AUTO_LINK + 1, WHY_PC, WHY_CAL, WHY_FAULT };
+enum { WHY_NONE, WHY_KEY = AUTO_LINK + 1, WHY_PC, WHY_CAL, WHY_CHARGE, WHY_FAULT };
 #define AUTO_ARM 10                         /* 1 s: charging the capacitors does not count as a load */
 #define AUTO_LOW_MS 10000u                  /* the current must stay below the limit for this long */
 void device_off(device_t *d, uint8_t why);  /* switch off and remember the reason, if the output was on */
@@ -105,6 +107,11 @@ void device_cal_next(device_t *d);          /* reading entered; after the last p
 bool device_cal_end(device_t *d, bool save);    /* save: only from the CALJ_RESULT state */
 bool device_cal_reset(device_t *d);         /* back to factory calibration */
 void device_cal_update(device_t *d);        /* call after the calibration changes: updates the one in force and cal_user */
+/* Charging. The setpoint becomes that of the charge and stays so afterwards: the battery may still be connected.
+ * The user's limits are not touched at all, so nothing has to be restored, even after a power loss. */
+typedef enum { CHARGE_OK, CHARGE_BUSY, CHARGE_NO_CAL, CHARGE_LOW_INPUT, CHARGE_BATTERY_HIGH, CHARGE_NO_START } charge_start_t;
+charge_start_t device_charge_start(device_t *d, const charge_plan_t *p);
+bool device_charging(device_t *d);          /* also notices that the output has been turned off behind the back of the charge */
 /* OVP below the setpoint would trip as soon as the output is on: raise it. Never lowers it. */
 void device_ovp_follow(device_t *d);
 /* Setpoints, limits, calibration -> power stage (if changed). */

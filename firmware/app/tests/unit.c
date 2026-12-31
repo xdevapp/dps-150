@@ -31,12 +31,14 @@ void hw_power_set(setpoints_t s, const limits_t *l, const calibration_t *c) { pw
 trip_t hw_trip(void) { return pw_trip; }
 void hw_trip_clear(void) { pw_trip.fault = 0; }
 bool hw_usb_host(void) { return usb_pc; }
+static float emf, soc, battery_ah = 1.0f;     /* emf > 0: a battery of 0.15 ohm instead of the load */
 static float unmap(const linear_t *l, float y) { return (y - l->d) / l->k; }
 static void pins(float pin[PIN_COUNT])
 {
     float v = pw_on ? setpoint_volts(pw_sp) : 0; if (v > vin - 0.1f) v = vin - 0.1f;      /* the device only steps down */
     float i = v / load; bool cc = i > setpoint_amps(pw_sp);
     if (cc) { i = setpoint_amps(pw_sp); v = i * load; }
+    if (emf > 0) { v = pw_on ? setpoint_volts(pw_sp) : emf; i = pw_on ? (v - emf) / 0.15f : 0; if (i < 0) i = 0; cc = i > setpoint_amps(pw_sp); if (cc) i = setpoint_amps(pw_sp); v = emf + i * 0.15f; }
     float vs = setpoint_volts(pw_sp); int sg = vs < pw_cal.v_meas.t1 ? 0 : vs < pw_cal.v_meas.t2 ? 1 : 2;
     pin[PIN_VIN] = vin / 14.3f; pin[PIN_VOUT] = unmap(&pw_cal.v_meas.seg[sg], v); pin[PIN_IOUT] = unmap(&pw_cal.i_meas.seg[0], i);
     if (pin[PIN_IOUT] >= 0.5958f) pin[PIN_IOUT] = unmap(&pw_cal.i_meas.seg[1], i);
@@ -155,6 +157,55 @@ static void t_fnirsi(const uint8_t *page)
     static const uint8_t junk[] = { 0xF1, 0xB1, 0xF1, 0xA1, 0xFF, 1, 0, 0 }; fout_n = 0; for (size_t i = 0; i < sizeof junk; i++) fnirsi_feed(&fr, &d, junk[i], 2000); CHECK(fout_n == 144, "a frame after a broken one");
     for (int i = 0; i < 300000; i++) { static const uint8_t w[] = { 0xF1, 0xA1, 0xB1, 0xC1, 0xC2, 0xD1, 0xDB, 0xFF, 0, 1, 4 }; fout_n = 0; fnirsi_feed(&fr, &d, rnd() % 4 ? w[rnd() % 11] : (uint8_t)rnd(), 3000); CHECK(d.sp.v_mv <= V_MAX_MV && d.sp.i_ma <= I_MAX_MA && fr.n < sizeof fr.buf, "garbage"); }
     pw_on = false; pw_trip.fault = 0;
+}
+
+/* Charging: a battery whose EMF follows its charge, one measurement every 0.1 s */
+static uint32_t chg_now;
+static void chg_run(int ticks, float v0, float slope)
+{
+    float pin[PIN_COUNT];
+    for (int i = 0; i < ticks; i++) {
+        if (v0 > 0) emf = v0 + slope * soc;
+        device_apply(&d); pins(pin); device_measure(&d, pin, chg_now += 100);
+        if (d.on) soc += d.i_out * 0.1f / 3600.0f / battery_ah;
+        if (d.charge.state != CHG_RUN && !pw_on) return;
+    }
+}
+static charge_start_t chg_start(charge_type_t t, int rate, uint32_t mah, int cells)
+{
+    charge_plan_t p; CHECK(charge_plan(t, rate, mah, cells, &p), "plan"); chg_run(3, 0, 0); return device_charge_start(&d, &p);
+}
+static void t_charge(const uint8_t *page)
+{
+    static uint8_t blank[0x800]; memset(blank, 0xFF, sizeof blank); device_load(&d, page, blank); chg_now = 0; vin = 20; load = 1e9f; pw_on = false; pw_trip.fault = 0;
+    charge_plan_t p;
+    for (int t = 0; t < CHG_COUNT; t++) for (int r = 0; r < CHARGE_RATES; r++) if (charge_profile[t].rate[r]) {
+        CHECK(charge_plan((charge_type_t)t, r, 1000, 1, &p) && p.sp.i_ma == charge_profile[t].rate[r] && p.max_ms, "plan %d %d", t, r);
+        CHECK((float)p.max_ms / 3600000.0f * setpoint_amps(p.sp) >= 1.49f, "the time limit leaves room for the whole capacity");
+        CHECK((p.cut_a > 0) != (p.max_ah > 0), "one normal stop"); }
+    CHECK(charge_plan(CHG_LI_FULL, 0, 1000, 1, &p) && p.sp.v_mv == 4200 && p.sp.i_ma == 500 && fabsf(p.cut_a - 0.1f) < 1e-6f, "Li-ion");
+    CHECK(charge_plan(CHG_LI_FULL, 3, 50000, 1, &p) && p.sp.i_ma == I_MAX_MA, "current at most 5.1 A");
+    CHECK(!charge_plan(CHG_LI_FULL, 0, 1000, 2, &p) && !charge_plan(CHG_NIMH, 1, 1000, 1, &p) && !charge_plan(CHG_NIMH, 0, 1000, 13, &p) && !charge_plan(CHG_LI_FULL, 0, 0, 1, &p) && !charge_plan(CHG_COUNT, 0, 1000, 1, &p), "impossible plans");
+    /* a whole Li-ion charge */
+    const limits_t was = d.limits; d.off_limit.amps = 0.2f; soc = 0.5f; emf = 3.95f;
+    CHECK(chg_start(CHG_LI_FULL, 0, 1000, 1) == CHARGE_OK && pw_on, "started"); CHECK(fabsf(pw_lim.ovp_v - 4.5f) < 1e-4f && fabsf(pw_lim.ocp_a - 0.7f) < 1e-4f && pw_lim.otp_c == was.otp_c, "guards on from the first moment");
+    ask("VOLT 12", ""); CHECK(d.error == SCPI_CONFLICT, "no setpoint from the PC"); d.error = SCPI_OK; d.sp.v_mv = 30000;
+    chg_run(200000, 3.7f, 0.5f); CHECK(d.charge.state == CHG_DONE && !pw_on && d.why == WHY_CHARGE, "charged: %d", d.charge.state); CHECK(soc > 0.95f && soc < 1.0f, "soc %g", (double)soc);
+    CHECK(!memcmp(&was, &d.limits, sizeof was) && d.sp.v_mv == 4200, "limits untouched, the setpoint stays low while the battery is connected");
+    device_apply(&d); CHECK(pw_lim.ovp_v == was.ovp_v, "the user's limits are in force again"); ask("OUTP:REAS?", "BATTERY\n"); d.off_limit.amps = 0;
+    /* stops */
+    emf = 3.9f; soc = 0; CHECK(chg_start(CHG_LI_FULL, 0, 1000, 1) == CHARGE_OK, "-"); chg_run(50, 0, 0); ask("OUTP OFF;OUTP ON", ""); CHECK(d.charge.state == CHG_OFF, "off and on in one line ends the charge"); device_apply(&d); CHECK(pw_lim.ovp_v == was.ovp_v, "-"); ask("OUTP OFF", "");
+    CHECK(chg_start(CHG_LI_FULL, 0, 1000, 1) == CHARGE_OK, "-"); chg_run(50, 0, 0); pw_on = false; pw_trip.fault = FAULT_OCP; chg_run(1, 0, 0); CHECK(d.charge.state == CHG_OFF, "a protection ends the charge"); pw_trip.fault = 0;
+    CHECK(chg_start(CHG_LI_FULL, 0, 1000, 1) == CHARGE_OK, "-"); chg_run(50, 0, 0); emf = 4.4f; chg_run(1, 0, 0); CHECK(d.charge.state == CHG_OVERVOLT && !pw_on, "voltage above the target");
+    CHECK(chg_start(CHG_LI_FULL, 0, 1000, 1) == CHARGE_BATTERY_HIGH && !pw_on, "battery above the target"); emf = 3.9f;
+    CHECK(chg_start(CHG_LI_FULL, 0, 1000, 1) == CHARGE_OK, "-"); chg_run(50, 0, 0); vin = 3.8f; chg_run(1, 0, 0); CHECK(d.charge.state == CHG_NO_INPUT, "input lost"); CHECK(chg_start(CHG_LI_FULL, 0, 1000, 1) == CHARGE_LOW_INPUT, "no input power"); vin = 20;
+    CHECK(chg_start(CHG_LI_FULL, 0, 1000, 1) == CHARGE_OK, "-"); chg_run(239 * 600, 0, 0); CHECK(d.charge.state == CHG_RUN, "still charging"); chg_run(700, 0, 0); CHECK(d.charge.state == CHG_TIMEOUT && !pw_on, "time limit");
+    emf = 0; CHECK(chg_start(CHG_LI_FULL, 0, 1000, 1) == CHARGE_OK, "-"); chg_run(150, 0, 0); CHECK(d.charge.state == CHG_NO_CURRENT && !pw_on, "no battery");
+    pw_on = true; CHECK(chg_start(CHG_LI_FULL, 0, 1000, 1) == CHARGE_BUSY, "not with the output on"); pw_on = false; pw_dead = true; CHECK(chg_start(CHG_LI_FULL, 0, 1000, 1) == CHARGE_NO_START && d.charge.state == CHG_IDLE, "-"); pw_dead = false;
+    charge_t c; charge_plan(CHG_LI_FULL, 0, 1000, 1, &p); charge_begin(&c, &p); charge_feed(&c, 20, NAN, 0.5f, false, 3000); CHECK(c.state == CHG_OVERVOLT, "NaN stops the charge");
+    /* NiMH: 150 % of the capacity at 0.1C, two cells */
+    emf = 2.5f; battery_ah = 2.0f; soc = 0; CHECK(chg_start(CHG_NIMH, 0, 2000, 2) == CHARGE_OK && pw_sp.v_mv == 3200 && pw_sp.i_ma == 200, "NiMH"); chg_run(600000, 2.5f, 0.2f); CHECK(d.charge.state == CHG_DONE_CHARGE && fabs(d.charge.ah - 3.0) < 0.01, "NiMH by charge: %d %g", d.charge.state, d.charge.ah);
+    emf = 0; pw_on = false; battery_ah = 1.0f;
 }
 
 static uint16_t lcd[2][320 * 240]; static int target;
@@ -362,6 +413,6 @@ int main(int argc, char **argv)
     static uint8_t page[STOCK_PAGE_LEN]; FILE *f = argc > 2 ? fopen(argv[2], "rb") : NULL;
     if (!f || fread(page, 1, sizeof page, f) != sizeof page) return puts("unit DIR PAGE"), 2;
     fclose(f);
-    t_fmt(); t_device(page); t_fnirsi(page); t_app(argv[1], page); t_cal(argv[1], page); t_autooff(argv[1], page);
+    t_fmt(); t_device(page); t_fnirsi(page); t_charge(page); t_app(argv[1], page); t_cal(argv[1], page); t_autooff(argv[1], page);
     printf("commands and screens: OK, checks: %lu\n", n_checks);
 }
