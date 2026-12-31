@@ -6,7 +6,7 @@ Two facts first:
 
 - **DPS-150P: there is no way back to the factory firmware.** No factory image is published and the device does not
   let its flash be read out. You can always install this firmware again.
-- **DPS-150: the way back is to the Joy-it image, not to FNIRSI firmware.** See
+- **DPS-150: the way back is to FNIRSI V1.3 or to the Joy-it image.** See
   [Back to another firmware](#dps-150-back-to-another-firmware).
 
 The factory bootloader stays in the device. It opens with a key whatever is installed: **Home** on the DPS-150, **M** on
@@ -74,13 +74,17 @@ writes such a copy back into the flash.
 
 ## DPS-150: back to another firmware
 
-The DPS-150 has a twin, the Joy-it JT-PSM01. Joy-it publishes the firmware of the JT-PSM01, version V1.0.1, on its
+FNIRSI publishes the DPS-150 firmware V1.3 on its
+[downloads page](https://www.fnirsi.com/pages/manuals-firmwares) (choose DPS-150, unpack the archive, copy the `.bin` file).
+It was compared with the Joy-it image on a PC, not installed over this firmware yet.
+
+The DPS-150 also has a twin, the Joy-it JT-PSM01. Joy-it publishes the firmware of the JT-PSM01, version V1.0.1, on its
 [product page](https://joy-it.net/products/JT-PSM01). This project does not include that file.
 
-1. Download the firmware file from the Joy-it page.
+1. Download the firmware file from the FNIRSI or the Joy-it page.
 2. Open the bootloader with **Home** and copy the file onto the disk `DPS-150`, as in [install.md](install.md).
 
-What you get is Joy-it's firmware, with English and German menus. It is not the firmware FNIRSI shipped in your device.
+The Joy-it file gives you Joy-it's firmware, with English and German menus.
 
 After the return:
 

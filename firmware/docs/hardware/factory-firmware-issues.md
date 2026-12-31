@@ -75,9 +75,9 @@ the DPS-150P. For the consequences see [../recovery.md](../recovery.md).
 
 - **DPS-150P: there is no way back to the factory firmware.** No factory image is published and the flash is
   read-protected.
-- **DPS-150: the way back leads to the image of the twin Joy-it JT-PSM01, not to the FNIRSI firmware.**
-- It does not speak the factory PC protocol. The manufacturer's PC program and other programs written for that
-  protocol do not work with it.
+- **DPS-150: the way back leads to FNIRSI V1.3 or to the image of the twin Joy-it JT-PSM01.**
+- It speaks the factory PC protocol with some differences: [../pc/fnirsi-protocol.md](../pc/fnirsi-protocol.md). The
+  manufacturer's PC program was not tried.
 - The readings are not replaced by the setpoint (row 1), so with the factory calibration you see the deviation of
   your device, which can be some tens of millivolts. Your own calibration removes it:
   [../use/calibration.md](../use/calibration.md).

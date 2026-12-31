@@ -74,8 +74,7 @@ bootloader from the PC: `SYST:BOOT` answers with error -200.
 
 > **Before you copy the file**
 >
-> - **The way back is not to FNIRSI firmware.** The only image you can return to is the one Joy-it publishes for the
->   twin device JT-PSM01. See [recovery.md](recovery.md).
+> - The way back is to FNIRSI V1.3 or to the Joy-it image for the twin device JT-PSM01. See [recovery.md](recovery.md).
 > - **Copy only `DPS-150.bin`.** `DPS-150P.bin` is for the DPS-150P: it drives other pins and reads the calibration from
 >   another place.
 > - The bootloader does not check what it is given.

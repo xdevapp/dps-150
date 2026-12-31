@@ -92,7 +92,7 @@ To build only the two images you need Make, the Arm toolchain, newlib and Python
   DPS-150P, it writes its settings into the flash sector `0x0803F000` that holds the 150P's factory calibration.
 - **DPS-150P: no factory image is published. After you install this firmware there is no way back to the factory
   firmware.**
-- **DPS-150: the way back leads only to the image of the twin Joy-it JT-PSM01, not to the FNIRSI firmware.**
+- **DPS-150: the way back leads to FNIRSI V1.3 or to the image of the twin Joy-it JT-PSM01.**
 - **Do not rename an image to `A` followed by six hexadecimal digits:** the DPS-150P bootloader reads such a name as
   the address to write to.
 

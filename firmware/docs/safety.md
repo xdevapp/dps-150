@@ -11,8 +11,8 @@ Screens are drawn by the firmware's own code on a PC.
 
 1. **DPS-150P: there is no way back.** No factory firmware image for the DPS-150P is published, and the device does
    not let its flash be read out. After you install this firmware you cannot return to the factory firmware.
-2. **DPS-150: the way back is not to FNIRSI firmware.** The only image you can return to is the one Joy-it publishes
-   for the twin device JT-PSM01. See [recovery.md](recovery.md).
+2. **DPS-150: the way back is to FNIRSI V1.3 or to the Joy-it image**, not to the exact version your device came with.
+   See [recovery.md](recovery.md).
 3. **Use the file for your model.** `DPS-150.bin` is only for the DPS-150, `DPS-150P.bin` is only for the DPS-150P.
    The DPS-150 image on a DPS-150P writes its settings into the flash sector `0x0803F000` that holds the DPS-150P's
    factory calibration. There is no way back from that.
