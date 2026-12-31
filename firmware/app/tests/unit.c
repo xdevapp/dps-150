@@ -170,7 +170,7 @@ static void t_power(void)
     d.sp.v_mv = 19850; idle(2000); CHECK(app.vin_low, "hysteresis"); d.sp.v_mv = 19700; idle(2000); CHECK(!app.vin_low, "low enough"); d.sp.v_mv = 19850; idle(2000); CHECK(!app.vin_low, "hysteresis from below"); d.sp.v_mv = 12000; idle(500);
     /* graph */
     for (int i = 0; i < 700; i++) { load = 6.0f + (float)((i * 7) % 40); if (i == 400) d.sp.v_mv = 5000; if (i == 550) d.sp.v_mv = 12000; idle(1000); }
-    CHECK(!app.asleep, "no sleep with the output on"); hold(K_SWAP); CHECK(app.screen == SCR_GRAPH, "graph"); SHOT("p09_graph2"); key(K_RIGHT); SHOT("p10_graph4"); key(K_RIGHT); SHOT("p11_graph8"); key(K_SWAP); wheel(-30); CHECK(app.graph.back == 120, "cursor %d", app.graph.back); SHOT("p12_cursor"); wheel(-9999); idle(1500); same_picture("edge"); key(K_LEFT); key(K_LEFT); CHECK(app.graph.back == 120, "cursor stays within the graph"); same_picture("edge2"); key(K_HOME);
+    CHECK(app.asleep && !app_backlight(&app) && pw_on, "asleep with the output on"); key(K_SWAP); CHECK(!app.asleep && pw_on && !app.edit, "the key only wakes, the output stays on"); hold(K_SWAP); CHECK(app.screen == SCR_GRAPH, "graph"); SHOT("p09_graph2"); key(K_RIGHT); SHOT("p10_graph4"); key(K_RIGHT); SHOT("p11_graph8"); key(K_SWAP); wheel(-30); CHECK(app.graph.back == 120, "cursor %d", app.graph.back); SHOT("p12_cursor"); wheel(-9999); idle(1500); same_picture("edge"); key(K_LEFT); key(K_LEFT); CHECK(app.graph.back == 120, "cursor stays within the graph"); same_picture("edge2"); key(K_HOME);
     CHECK(d.ah > 0.1 && d.on_ms > 600000, "counters"); idle(3100); SHOT("p13_counters"); hold(K_HOME); CHECK(d.ah < 0.001 && d.on_ms < 1000 && app.screen == SCR_MAIN, "Zero");
     /* statistics: the same key as on the DPS-150P */
     { float was = load; key(K_HOME); key(K_HOME); hold(K_HOME); idle(100); load = 12.5f; idle(1500); hold(K_M); CHECK(app.screen == SCR_STATS && pw_on, "long M"); idle(90000);
@@ -191,6 +191,27 @@ static void t_power(void)
     usb_pc = true; key(K_RUN); idle(200); CHECK(app.note, "PC ground note"); SHOT("p27_ground"); usb_pc = false; key(K_RUN); idle(200); CHECK(!pw_on, "-");
     pw_dead = true; key(K_RUN); CHECK(!pw_on && app.note, "output did not start"); pw_dead = false;
     ntc = 3.3f; idle(300); d.sp = (setpoints_t){ 5000, 1000 }; ntc = 1.65f; load = 1e9f;
+}
+
+/* OVP goes up with a voltage set by hand, never down by itself; the screen sleeps with the output on and wakes for events */
+static void t_follow(void)
+{
+#define OVP() limit_units(LIM_OVP, &d.limits)
+#define LOW() do { d.sp.v_mv = 4200; idle(20); limit_set(LIM_OVP, &d.limits, 4.5f); d.ovp_moved = false; } while (0)
+    vin = 30.0f; load = 1e9f; idle(5000);                   /* earlier notes are gone */
+    LOW(); key(K_SWAP); key(K_LEFT); wheel(2); step(0, 0); CHECK(d.sp.v_mv == 24200 && OVP() == 2520, "OVP while editing %u", OVP());
+    wheel(-1); key(K_RIGHT); wheel(-2); key(K_HOME); CHECK(d.sp.v_mv == 12200 && OVP() == 1320, "only the final voltage counts: %u", OVP());
+    idle(100); CHECK(app.note && !strcmp(app.note_text, "OVP raised to 13.20 V"), "told: %d %s moved %d edit %d", app.note, app.note ? app.note_text : "", d.ovp_moved, app.edit); idle(4100);
+    key(K_RUN); idle(200); CHECK(pw_on && !app.fault, "turns on after a charge at 4.2 V"); key(K_RUN); key(K_SWAP); wheel(-5); key(K_HOME); CHECK(OVP() == 1320, "does not go down");
+    LOW(); key(K_SWAP); wheel(9); key(K_M); idle(50); CHECK(d.sp.v_mv == 4200 && OVP() == 450, "cancelled edit leaves OVP alone: %u", OVP());
+    LOW(); d.presets[1] = (setpoints_t){ 30000, 1000 }; key(K_M); while (app.cell != 1) key(K_RIGHT); key(K_SWAP); idle(20); CHECK(OVP() == 3000, "memory cell, 30 V at most: %u", OVP());
+    LOW(); ask("VOLT 9", ""); idle(20); CHECK(OVP() == 1000, "from the PC");
+    ask("PROT:OVP 5", ""); idle(200); CHECK(OVP() == 500, "an OVP chosen by hand stays"); ask("OUTP ON", ""); CHECK(OVP() == 1000 && pw_on, "until the turn-on");
+    /* sleep with the output on */
+    d.sp.v_mv = 5000; d.auto_off_min = 1; step(1u << K_HOME, 0); step(0, 0); key(K_HOME); idle(61000); CHECK(app.asleep && pw_on, "asleep"); trip_now(FAULT_OCP); idle(200); CHECK(!app.asleep && app.fault, "a fault wakes"); key(K_SWAP);
+    key(K_RUN); idle(61000); CHECK(app.asleep && pw_on, "asleep again"); step(1u << K_RUN, 0); CHECK(!pw_on && !app.asleep, "RUN turns the output off at once"); step(0, 0); idle(100); CHECK(!pw_on, "-");
+    idle(61000); CHECK(app.asleep, "asleep, output off"); ask("OUTP ON", ""); idle(200); CHECK(!app.asleep, "turning the output on wakes"); ask("OUTP OFF", ""); idle(100);
+    d.auto_off_min = 5; vin = 20.0f;
 }
 
 static void t_app(const char *dir, const uint8_t *page)
@@ -235,6 +256,7 @@ static void t_app(const char *dir, const uint8_t *page)
     /* key lock, RUN, sleep */
     hold(K_RUN); CHECK(app.locked, "key lock"); key(K_HOME); wheel(3); CHECK(app.screen == SCR_MAIN && !app.edit && !app.note, "locked"); SHOT("s18_locked"); hold(K_RUN); CHECK(!app.locked, "unlocked");
     t_power();
+    t_follow();
     idle(5000);
     d.auto_off_min = 1; idle(59000 - 5000); CHECK(!app.asleep, "too early to sleep"); idle(8000); CHECK(app.asleep && !app_backlight(&app), "asleep"); key(K_HOME); CHECK(!app.asleep && app.screen == SCR_MAIN, "the key only wakes"); idle(100);
     /* journal full -> one full record */

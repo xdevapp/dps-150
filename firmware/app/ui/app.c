@@ -225,7 +225,7 @@ static uint8_t start_digit(uint8_t field) { return field == FIELD_VOLTAGE ? 1 : 
 static void edit_start(app_t *a)
 {
     a->edit = true;
-    a->undo = *edited(a);
+    a->undo = *edited(a); a->ovp_undo = a->d->limits.ovp_v;
     if (a->screen == SCR_LIST) { a->work = a->d->limits; a->digit = (uint8_t)(limit_format[a->focus[PAGE_POWER]].int_digits - 1); }
     else { a->field = FIELD_VOLTAGE; a->digit = start_digit(a->field); }
 }
@@ -233,6 +233,8 @@ static void edit_end(app_t *a, bool keep)
 {
     if (a->screen == SCR_LIST) { if (keep) a->d->limits = a->work; }
     else if (!keep) *edited(a) = a->undo;
+    /* the knob may have passed high voltages on the way: OVP follows only the final one. Not with the output on: it may still be up there */
+    if (a->screen == SCR_MAIN && !hw_output_is_on()) { a->d->limits.ovp_v = a->ovp_undo; a->d->ovp_moved = false; if (keep) device_ovp_follow(a->d); }
     if (keep && a->screen != SCR_MAIN) a->d->save_pending = true;
     a->edit = false;
     a->field = FIELD_VOLTAGE;
@@ -334,6 +336,7 @@ static void run_on(app_t *a)
     if (a->fault) { a->fault = false; hw_trip_clear(); return; }        /* first press acknowledges the fault, the next one turns the output on */
     if (!d->policy.key_on) { refuse(a, "RUN key may not turn output on"); return; }
     if (!d->has_cal || !d->has_limits) { refuse(a, "No calibration: output disabled"); return; }
+    device_ovp_follow(d);
     device_apply(d);
     if (!hw_output_on()) { refuse(a, "Output did not start"); return; }
 }
@@ -355,6 +358,16 @@ static void vin_check(app_t *a)                     /* explained once, on the ma
     out_str(&o, "Input "); out_float(&o, a->d->v_in, 1); out_str(&o, " V limits the output");
     a->vin_told = true;
     note(a, a->vin_text, 4000);
+}
+
+static void ovp_told(app_t *a)                      /* a protection has moved by itself: say so */
+{
+    if (!a->d->ovp_moved || a->screen != SCR_MAIN || a->edit || a->fault || a->locked || a->asleep || a->note) return;
+    out_t o;
+    out_init(&o, a->ovp_text, sizeof a->ovp_text);
+    out_str(&o, "OVP raised to "); out_float(&o, a->d->limits.ovp_v, 2); out_str(&o, " V");
+    a->d->ovp_moved = false;
+    note(a, a->ovp_text, 4000);
 }
 
 /* ---- graph */
@@ -581,6 +594,7 @@ void app_step(app_t *a, const input_t *in)
         }
     }
     vin_check(a);
+    ovp_told(a);
 #if HAS_RANGES
     zero_check(a);
     /* a load minus connected through PC ground bypasses the 100 ohm and 1 ohm shunts: said once per switch-on */
@@ -590,15 +604,15 @@ void app_step(app_t *a, const input_t *in)
     }
 #endif
     graph_feed(a);
-    if (hw_output_is_on() || a->fault) a->active_at = a->now;
+    if (a->fault || caljob_active(&d->job)) a->active_at = a->now;
     if (d->on_event) {                                      /* the output has just been turned on: by key or from the PC */
-        d->on_event = false;
+        d->on_event = false; a->asleep = false; a->active_at = a->now;
         a->note = false;
         off_told(a, false);
         a->ground_due = hw_usb_host() && !(d->flags & FLAG_NO_USB_GROUND_NOTICE);
     }
     if (d->off_reason) {
-        off_told(a, true); a->asleep = false; hw_play(done, 4, d->sound.alarm);
+        off_told(a, true); a->asleep = false; a->active_at = a->now; hw_play(done, 4, d->sound.alarm);
         d->off_reason = AUTO_NONE;
     }
     if (a->ground_due && !a->note) { a->ground_due = false; if (hw_output_is_on()) note(a, "PC ground may bypass CC", 4000); }
@@ -609,7 +623,7 @@ void app_step(app_t *a, const input_t *in)
         if (a->screen == SCR_CHOICE) key_short(a, K_HOME);
         if (a->edit) edit_end(a, false);
         if (a->screen == SCR_CAL) device_cal_end(d, false);
-        a->trip = trip; a->fault = true; a->asleep = a->note = a->ground_due = false; a->key_done = true;
+        a->trip = trip; a->fault = true; a->active_at = a->now; a->asleep = a->note = a->ground_due = false; a->key_done = true;
         go(a, SCR_MAIN);
         hw_play(t, count, d->sound.alarm);
     }

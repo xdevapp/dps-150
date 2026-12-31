@@ -142,12 +142,12 @@ E 0.000 mWh"></td>
 
 **Screen off after** turns the screen and its backlight off when nobody touches the device.
 
-- The time counts from the last key press or knob click, and only while the output is off and no fault is shown.
-  **With the output on the screen stays on.**
+- The time counts from the last key press or knob click, with the output on or off. While a fault is shown or a
+  calibration runs, the screen stays on.
 - With the screen asleep, the first key press or knob click only wakes the screen. It does nothing else.
 - **RUN** is the exception when the output is on: it turns the output off at once and wakes the screen.
 - A fault, an auto off and a lost PC link wake the screen.
-- If a PC turns the output on while the screen is asleep, the screen stays dark until you press a key.
+- Turning the output on from a PC wakes the screen.
 - When the screen goes to sleep, an open list of values closes without a change, and a setpoint or limit that is
   being edited keeps its new value.
 - `Never` keeps the screen on.
@@ -288,7 +288,7 @@ The format is described in [../develop/internals.md](../develop/internals.md).
 - There is no command that puts all settings back to their first values. Calibration alone can go back:
   [calibration.md](calibration.md#go-back-to-the-factory-calibration).
 - The menu texts are in English only.
-- The screen does not sleep while the output is on.
+- The screen sleeps with the output on too: a dark screen does not mean that the output is off.
 
 ## Next
 

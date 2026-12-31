@@ -22,6 +22,7 @@ typedef struct {
     bool a_only;                            /* never switch to the mA and µA ranges; tests/emulate.py relies on the offset of this field */
 #endif
     limits_t limits;
+    uint32_t ovp_for_mv; bool ovp_moved;    /* voltage setpoint OVP was last checked against; OVP has just been raised: for the ui */
     calibration_t cal, cal_stock, cal_now;  /* main; factory; in force for the present input level */
     bool has_stock_cal;
     int8_t cal_level, level_next; uint8_t level_count;  /* PD input level, or -1 */
@@ -103,6 +104,8 @@ void device_cal_next(device_t *d);          /* reading entered; after the last p
 bool device_cal_end(device_t *d, bool save);    /* save: only from the CALJ_RESULT state */
 bool device_cal_reset(device_t *d);         /* back to factory calibration */
 void device_cal_update(device_t *d);        /* call after the calibration changes: updates the one in force and cal_user */
+/* OVP below the setpoint would trip as soon as the output is on: raise it. Never lowers it. */
+void device_ovp_follow(device_t *d);
 /* Setpoints, limits, calibration -> power stage (if changed). */
 void device_apply(device_t *d);
 /* DATA,<ms>,<V>,<A>,<UA|MA|A>,<OFF|CV|CC> */

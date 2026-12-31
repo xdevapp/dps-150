@@ -72,6 +72,9 @@ What else to know:
 - **Input undervoltage** above the present input voltage trips as soon as the output turns on. A limit of 0.00 V
   never trips.
 - The main screen shows **OVP** and **OCP** all the time.
+- When you set a voltage above the **OVP** limit (or closer than 0.1 V to it), the limit goes up with it: 1 V over the
+  setpoint, 30 V at most, and the screen says so. The same check runs when the output is turned on. The limit never goes
+  down by itself.
 - From a PC: `PROT:OVP`, `PROT:OCP`, `PROT:OPP`, `PROT:OTP`, `PROT:LVP`, see [../pc/scpi.md](../pc/scpi.md).
 
 ## How the limits are checked

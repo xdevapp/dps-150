@@ -53,6 +53,7 @@ typedef struct {
     uint8_t field;                                      /* field_t */
     uint8_t cell;                                       /* 0..5 */
     uint8_t cal_kind;                                   /* SCR_CAL: cal_kind_t or CAL_RESTORE */
+    float ovp_undo;                                     /* OVP before the setpoint was edited */
     setpoints_t undo; limits_t work;                    /* limits while being edited: they take effect only after Done */
     int8_t key;                                         /* key that is down, or -1 */
     bool key_done;
@@ -62,7 +63,7 @@ typedef struct {
     bool note_stays, ground_due;                        /* note stays until the first key press; tell about PC ground as soon as the note row is free */
     uint32_t now;
     const char *note_text;
-    char vin_text[32], off_text[48];
+    char ovp_text[24], vin_text[32], off_text[48];
     bool vin_low, vin_told; uint8_t vin_count;           /* the setpoint is above what the input can give (the device only steps down) */
     bool fault, run_off;                                /* a fault is on the screen; this RUN press turned the output off */
     trip_t trip;

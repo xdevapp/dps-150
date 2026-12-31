@@ -48,6 +48,7 @@ void device_load(device_t *d, const uint8_t *page, const uint8_t *sector)
     }
     if (journal_scan(sector + JOURNAL_OFFSET, JOURNAL_END - JOURNAL_OFFSET, &last, &free_off)) d->sp = last;
     d->sp_stored = d->sp_seen = d->sp;
+    d->ovp_for_mv = d->sp.v_mv;
     d->cal_level = d->level_next = -1;
     device_cal_update(d);
 }
@@ -76,8 +77,18 @@ void device_cal_update(device_t *d)
 #endif
 }
 static setpoints_t setpoint_now(const device_t *d) { return caljob_active(&d->job) ? d->job.plan[d->job.step] : d->sp; }
+#define OVP_ABOVE 1.0f                              /* V over the setpoint after a raise */
+void device_ovp_follow(device_t *d)
+{
+    float v = setpoint_volts(d->sp), was = d->limits.ovp_v;
+    if (!d->has_limits || caljob_active(&d->job) || was >= v + 0.1f) return;
+    limit_set(LIM_OVP, &d->limits, v + OVP_ABOVE);  /* clamped to 30 V */
+    if (d->limits.ovp_v > was) d->ovp_moved = d->save_pending = true; else d->limits.ovp_v = was;
+}
 void device_apply(device_t *d)
 {
+    /* only when the voltage changes: an OVP deliberately set below it later stays as it is until the next turn-on */
+    if (d->sp.v_mv != d->ovp_for_mv) { d->ovp_for_mv = d->sp.v_mv; device_ovp_follow(d); }
 #if HAS_RANGES
     if (caljob_active(&d->job)) hw_range_floor(d->job.kind == CALJ_MA ? RANGE_MA : d->job.kind == CALJ_UA ? RANGE_UA : RANGE_A);
     else hw_range_floor(d->zero == ZERO_UA ? RANGE_UA : d->zero == ZERO_MA ? RANGE_MA : d->a_only ? RANGE_A : RANGE_UA);
@@ -381,6 +392,7 @@ static scpi_error_t run(device_t *d, const scpi_cmd_t *c, out_t *o)
     case CMD_SET_OUTPUT:
         if (!(c->u ? d->policy.usb_on : d->policy.usb_off)) return SCPI_PROTECTED;
         if (!c->u) { device_off(d, WHY_PC); break; }
+        device_ovp_follow(d);
         device_apply(d);                            /* "VOLT 3;OUTP ON" in one line */
         if (!hw_output_is_on()) device_auto_restart(d);     /* OFF;ON between two measurements also counts as a new turn-on */
         if (!hw_output_on()) return SCPI_EXECUTION;
