@@ -15,6 +15,9 @@ SHOTS = {
     '150-input-limits': 'p14_vin', '150-input-limits-chip': 'p15_vin_chip', '150-run-refused': 'p01_refused',
     '150-pc-ground': 'p27_ground', '150p-pc-ground': 'p150_ground',
     '150p-main-ua': 'p150_ua', '150p-main-ma': 'p150_ma', '150p-main-a': 'p150_a',
+    # charging
+    '150-charge-setup': 'c01_setup', '150-charge-nimh': 'c02_nimh', '150-charge-cc': 'c03_cc', '150-charge-cv': 'c04_cv',
+    '150-charge-done': 'c06_done', '150-charge-stopped': 'c07_stopped', '150-charge-no-battery': 'c08_nobattery',
     # protections
     '150-power': 's02_power', '150-limit-edit': 's05_limit_edit',
     '150-fault-ovp': 'p20_ovp', '150-fault-ocp': 'p21_ocp', '150-fault-opp': 'p22_opp', '150-fault-otp': 'p23_otp',

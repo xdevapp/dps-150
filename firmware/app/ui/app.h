@@ -7,7 +7,7 @@
 #include "screen_check.h"
 
 enum { K_HOME, K_M, K_LEFT, K_RIGHT, K_SWAP, K_RUN, K_COUNT };
-typedef enum { SCR_MAIN, SCR_LIST, SCR_CHOICE, SCR_CELLS, SCR_ASK, SCR_GRAPH, SCR_CHECK, SCR_STATS, SCR_CAL } screen_t;
+typedef enum { SCR_MAIN, SCR_LIST, SCR_CHOICE, SCR_CELLS, SCR_ASK, SCR_GRAPH, SCR_CHECK, SCR_STATS, SCR_CAL, SCR_CHARGE } screen_t;
 enum { PAGE_POWER, PAGE_SYSTEM, PAGE_ABOUT, PAGE_COUNT };
 enum { SET_CLICK, SET_SOUND, SET_ALARM, SET_TONE, SET_SCREEN_OFF, SET_BRIGHT, SET_THEME, SET_PD, SET_CAL,
        SET_OFF_TIME, SET_OFF_CHARGE, SET_OFF_CURRENT,       /* auto off of the output */
@@ -52,6 +52,7 @@ typedef struct {
     uint8_t digit;                                      /* 0 = most significant */
     uint8_t field;                                      /* field_t */
     uint8_t cell;                                       /* 0..5 */
+    uint8_t charge_row, charge_was;                     /* SCR_CHARGE: row in focus; charge_state_t at the previous step */
     uint8_t cal_kind;                                   /* SCR_CAL: cal_kind_t or CAL_RESTORE */
     float ovp_undo;                                     /* OVP before the setpoint was edited */
     setpoints_t undo; limits_t work;                    /* limits while being edited: they take effect only after Done */
@@ -106,4 +107,8 @@ int graph_index(const graph_t *g, int back);
 #define BATTERY_COUNT 18
 extern const uint16_t battery_mah[BATTERY_COUNT];
 #define LIST_ROWS 6
+enum { CHG_ROW_TYPE, CHG_ROW_BATTERY, CHG_ROW_RATE, CHG_ROW_CELLS, CHG_ROWS };
+bool charge_choice(const device_t *d, charge_plan_t *p);   /* the plan of what is chosen on the charging screen */
+/* The main screen shows a charge: it runs, or its result has not been dismissed yet */
+static inline bool charge_shown(const device_t *d) { return d->charge.state != CHG_IDLE; }
 #endif

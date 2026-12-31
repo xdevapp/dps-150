@@ -107,7 +107,7 @@ static void send(void *u, int x, int y, int w, int h, const uint16_t *px) { (voi
 static void t_screen(const char *dir)
 {
     static fn_ctx ui; static app_t app; static uint16_t strip[FN_STRIP_BYTES / 2]; static fn_op ops[360];
-    fn_config cfg = { 320, 240, FN_CLASS_S, FN_DARK, strip, FN_STRIP_BYTES / 2, ops, 360, send, 0, { &fn_font_text15, &fn_font_text17, &fn_font_text20, &fn_font_num37, &fn_font_num46, 0 } };
+    fn_config cfg = { 320, 240, FN_CLASS_S, FN_DARK, strip, FN_STRIP_BYTES / 2, ops, 360, send, 0, { &fn_font_text15, &fn_font_text17, &fn_font_text20, &fn_font_num37, &fn_font_num46, &fn_font_num55 } };
     uint32_t t = 5000;
     CHECK(!fn_init(&ui, &cfg), "fn_init");
     const float ocp = d.limits.ocp_a;
@@ -157,7 +157,7 @@ static void shot(const char *dir, const char *name)
 static void t_view(const char *dir)
 {
     static uint16_t strip[FN_STRIP_BYTES / 2]; static fn_op ops[360];
-    fn_config cfg = { 320, 240, FN_CLASS_S, FN_DARK, strip, FN_STRIP_BYTES / 2, ops, 360, send, 0, { &fn_font_text15, &fn_font_text17, &fn_font_text20, &fn_font_num37, &fn_font_num46, 0 } };
+    fn_config cfg = { 320, 240, FN_CLASS_S, FN_DARK, strip, FN_STRIP_BYTES / 2, ops, 360, send, 0, { &fn_font_text15, &fn_font_text17, &fn_font_text20, &fn_font_num37, &fn_font_num46, &fn_font_num55 } };
     CHECK(!fn_init(&u2, &cfg), "fn_init");
     trip.fault = 0; d.sp = (setpoints_t){ 5000, 1000 }; d.ah = d.wh = 0; d.on_ms = 0; out_on = true;
     app_init(&app2, &d, now2); fn_frame(&u2, app_draw, &app2);

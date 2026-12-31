@@ -18,9 +18,10 @@ bool charge_plan(charge_type_t type, int rate, uint32_t mah, int cells, charge_p
     if ((unsigned)type >= CHG_COUNT || rate < 0 || rate >= CHARGE_RATES || !charge_profile[type].rate[rate] || !mah || mah > 100000u) return false;
     const charge_profile_t *c = &charge_profile[type];
     if (type == CHG_NIMH ? cells < 1 || cells > NIMH_CELLS_MAX : cells != 1) return false;
-    uint32_t ma = (mah * c->rate[rate] + 500u) / 1000u, minutes = 90000u / c->rate[rate];     /* 1.5 times what the capacity takes at this rate */
+    uint32_t ma = (mah * c->rate[rate] + 500u) / 1000u, minutes;
     if (ma < 10) ma = 10;
     if (ma > I_MAX_MA) ma = I_MAX_MA;
+    minutes = 90u * mah / ma;                                       /* 1.5 times what the capacity takes at this current */
     if (minutes < c->max_min) minutes = c->max_min;
     float cut = (float)(mah * c->cut) / 1e6f;
     *p = (charge_plan_t){ .sp = { c->mv * (uint32_t)cells, ma }, .cut_a = !c->cut ? 0.0f : cut < 0.01f ? 0.01f : cut,

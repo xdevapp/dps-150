@@ -12,7 +12,7 @@ void device_load(device_t *d, const uint8_t *page, const uint8_t *sector)
     *d = (device_t){ .pd_volts = PD_DEFAULT, .brightness = 10, .v_in = NAN, .v_out = NAN, .i_out = NAN, .auto_off_min = AUTO_OFF_DEFAULT_MIN,
                      .policy = policy_from_flags(0), .sound = sound_from_flags(0) };
     for (int i = 0; i < N_PRESETS; i++) d->presets[i] = (setpoints_t){ common[i], 1000 };
-    d->extra = EXTRA_DEFAULT;
+    d->extra = EXTRA_DEFAULT; d->charge_set = CHARGE_SET_DEFAULT;
     if (stock_parse(page, STOCK_PAGE_LEN, &st) == STOCK_OK) {
         d->limits = st.limits; d->has_limits = true;
         d->cal = d->cal_stock = st.cal; d->has_cal = d->has_stock_cal = true;
@@ -26,6 +26,7 @@ void device_load(device_t *d, const uint8_t *page, const uint8_t *sector)
         d->a_only = ui_from_flags(c.flags) & UI_A_ONLY;
 #endif
         if (!extra_load(sector + EXTRA_OFFSET, &d->extra)) d->extra = EXTRA_DEFAULT;
+        if (!charge_set_load(sector + CHARGE_SET_OFFSET, &d->charge_set)) d->charge_set = CHARGE_SET_DEFAULT;
 #if HAS_RANGES
         if (d->extra.i_ua.k > 0.0f) d->cal.i_ua = d->extra.i_ua;
         if (d->extra.i_ma.k > 0.0f) d->cal.i_ma = d->extra.i_ma;
@@ -262,7 +263,7 @@ void device_measure(device_t *d, const float pin[PIN_COUNT], uint32_t now)
 #else
 #define UI_WORD(d) (d)->light
 #endif
-#define SAVE_LEN (EXTRA_OFFSET + EXTRA_LEN)
+#define SAVE_LEN (CHARGE_SET_OFFSET + CHARGE_SET_LEN)
 bool device_save(device_t *d)
 {
     static config_t c;
@@ -280,6 +281,7 @@ bool device_save(device_t *d)
     config_store(&c, rec);
     memset(rec + CONFIG_RECORD_LEN, 0xFF, EXTRA_OFFSET - CONFIG_RECORD_LEN);
     extra_store(&d->extra, rec + EXTRA_OFFSET);
+    charge_set_store(&d->charge_set, rec + CHARGE_SET_OFFSET);
     if (!hw_sector_write(rec, sizeof rec)) return false;
     d->sp_stored = d->sp;
     return true;

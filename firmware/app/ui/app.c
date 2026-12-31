@@ -186,6 +186,8 @@ void app_hints(const app_t *a, fn_hint h[5])
     case SCR_MAIN: 
         h[K_HOME].label = "Menu";
         if (a->fault) { h[K_SWAP].label = "Reset"; break; }
+        if (charge_shown(a->d)) { if (a->d->charge.state != CHG_RUN) h[K_SWAP].label = "OK"; h[K_SWAP].hold = "Graph"; h[K_M].hold = "Stats"; break; }
+        h[K_RIGHT].label = "Charge";
         h[K_HOME].hold = "Zero"; h[K_M].label = cell[a->cell]; h[K_M].hold = "Stats"; h[K_SWAP].label = "Set"; h[K_SWAP].hold = "Graph"; break;
     case SCR_ASK: h[K_HOME].label = "Cancel"; h[K_SWAP].hold = "Load"; break;
     case SCR_GRAPH: h[K_HOME].label = "Back"; h[K_LEFT] = left; h[K_RIGHT] = right; h[K_SWAP].label = "Cursor"; break;
@@ -206,6 +208,7 @@ void app_hints(const app_t *a, fn_hint h[5])
         else h[K_HOME].label = "Back";
         break;
     }
+    case SCR_CHARGE: h[K_HOME].label = "Back"; h[K_LEFT] = left; h[K_RIGHT] = right; h[K_SWAP].hold = "Start"; break;
     case SCR_STATS: h[K_HOME].label = "Back"; h[K_HOME].hold = "Zero"; h[K_LEFT] = left; h[K_RIGHT] = right; break;
     case SCR_CELLS:
         h[K_HOME].label = "Back"; h[K_M].hold = "Save"; h[K_LEFT] = left; h[K_RIGHT] = right;
@@ -251,7 +254,8 @@ static void edit_key(app_t *a, int k)
 static void page_turn(app_t *a, int dir) { a->page = (uint8_t)wrap(a->page + dir, PAGE_COUNT); a->first = 0; show_focus(&a->first, a->focus[a->page]); }
 
 static void note(app_t *a, const char *text, uint32_t ms) { a->note = true; a->note_stays = false; a->note_text = text; a->note_until = a->now + ms; }
-static void load_cell(app_t *a) { a->d->sp = a->d->presets[a->cell]; hw_play(loaded, 2, a->d->sound.volume); go(a, SCR_MAIN); }
+static void refuse(app_t *a, const char *text);
+static void load_cell(app_t *a) { if (device_charging(a->d)) { go(a, SCR_MAIN); refuse(a, "Charging: press RUN to stop"); return; } a->d->sp = a->d->presets[a->cell]; hw_play(loaded, 2, a->d->sound.volume); go(a, SCR_MAIN); }
 static void refuse(app_t *a, const char *text) { note(a, text, NOTE_MS); hw_play(refused, 2, a->d->sound.volume); }
 
 static void battery_step(app_t *a, int32_t n)
@@ -260,6 +264,57 @@ static void battery_step(app_t *a, int32_t n)
     a->d->extra.battery = (uint8_t)clamp((int64_t)was + n, BATTERY_COUNT);
     if (was != a->d->extra.battery) a->d->save_pending = true;
 }
+/* ---- charging */
+bool charge_choice(const device_t *d, charge_plan_t *p)
+{
+    const charge_set_t *s = &d->charge_set;
+    return s->battery < BATTERY_COUNT && charge_plan((charge_type_t)s->type, s->rate, battery_mah[s->battery], s->type == CHG_NIMH ? s->cells : 1, p);
+}
+static void charge_open(app_t *a)
+{
+    charge_plan_t p;
+    if (hw_output_is_on()) { refuse(a, "Turn the output off first"); return; }
+    if (!charge_choice(a->d, &p)) a->d->charge_set = CHARGE_SET_DEFAULT;    /* stored by another version */
+    a->charge_row = 0;
+    go(a, SCR_CHARGE);
+}
+static void charge_change(app_t *a, int dir)
+{
+    charge_set_t *s = &a->d->charge_set, was = *s;
+    if (a->charge_row == CHG_ROW_TYPE) { s->type = (uint8_t)wrap(s->type + dir, CHG_COUNT); if (!charge_profile[s->type].rate[s->rate]) s->rate = 0; }
+    else if (a->charge_row == CHG_ROW_BATTERY) s->battery = (uint8_t)clamp((int64_t)s->battery + dir, BATTERY_COUNT);
+    else if (a->charge_row == CHG_ROW_RATE) { int r = clamp((int64_t)s->rate + dir, CHARGE_RATES); if (charge_profile[s->type].rate[r]) s->rate = (uint8_t)r; }
+    else s->cells = (uint8_t)(1 + clamp((int64_t)s->cells - 1 + dir, NIMH_CELLS_MAX));
+    if (memcmp(&was, s, sizeof was)) a->d->save_pending = true;
+}
+static void charge_go(app_t *a)
+{
+    static const char *const why[] = { [CHARGE_BUSY] = "Turn the output off first", [CHARGE_NO_CAL] = "No calibration: output disabled",
+        [CHARGE_LOW_INPUT] = "Input voltage is too low", [CHARGE_BATTERY_HIGH] = "Battery voltage is too high", [CHARGE_NO_START] = "Output did not start" };
+    charge_plan_t p;
+    if (!a->d->policy.key_on) { refuse(a, "RUN key may not turn output on"); return; }
+    if (!charge_choice(a->d, &p)) return;
+    charge_start_t r = device_charge_start(a->d, &p);
+    if (r != CHARGE_OK) { refuse(a, why[r]); return; }
+    go(a, SCR_MAIN);
+}
+static void charge_watch(app_t *a)
+{
+    device_t *d = a->d;
+    int n;
+    const note_t *t = alarm_tone(d->sound.alarm_tone, &n);
+    (void)device_charging(d);
+    if (d->charge.state != CHG_RUN && hw_output_is_on()) d->charge.state = CHG_IDLE;    /* turned on again, from the PC: the result is history */
+    if (a->charge_was == CHG_RUN && d->charge.state > CHG_RUN) {
+        a->asleep = false; a->active_at = a->now;
+        if (a->edit) edit_end(a, false);
+        if (a->screen != SCR_CAL) go(a, SCR_MAIN);
+        if (d->charge.state <= CHG_DONE_CHARGE) hw_play(done, 4, d->sound.alarm);
+        else if (d->charge.state != CHG_OFF) hw_play(t, n, d->sound.alarm);
+    }
+    a->charge_was = d->charge.state;
+}
+
 #if HAS_RANGES
 static void zero_choice(app_t *a)
 {
@@ -334,6 +389,8 @@ static void run_on(app_t *a)
 {
     device_t *d = a->d;
     if (a->fault) { a->fault = false; hw_trip_clear(); return; }        /* first press acknowledges the fault, the next one turns the output on */
+    if (charge_shown(d)) { d->charge.state = CHG_IDLE; return; }         /* the same for the result of a charge: the battery may still be connected */
+    if (a->screen == SCR_CHARGE) { refuse(a, "Hold Start to charge"); return; }
     if (!d->policy.key_on) { refuse(a, "RUN key may not turn output on"); return; }
     if (!d->has_cal || !d->has_limits) { refuse(a, "No calibration: output disabled"); return; }
     device_ovp_follow(d);
@@ -471,7 +528,9 @@ static void key_short(app_t *a, int k)
     case SCR_MAIN:
         if (k == K_HOME) { a->first = 0; show_focus(&a->first, a->focus[a->page]); go(a, SCR_LIST); }
         else if (a->fault) { if (k == K_SWAP) { a->fault = false; hw_trip_clear(); } }
+        else if (charge_shown(d)) { if (k == K_SWAP && d->charge.state != CHG_RUN) d->charge.state = CHG_IDLE; }
         else if (k == K_M) go(a, SCR_CELLS);
+        else if (k == K_RIGHT) charge_open(a);
         else if (k == K_SWAP) edit_start(a);
         break;
     case SCR_LIST:
@@ -495,6 +554,10 @@ static void key_short(app_t *a, int k)
         else if (k == K_SWAP) { if (hw_output_is_on()) go(a, SCR_ASK); else load_cell(a); }
         break;
     case SCR_ASK: if (k == K_HOME) go(a, SCR_CELLS); break;
+    case SCR_CHARGE:
+        if (k == K_HOME) go(a, SCR_MAIN);
+        else if (k == K_LEFT || k == K_RIGHT) charge_change(a, k == K_LEFT ? -1 : 1);
+        break;
     case SCR_STATS:
         if (k == K_HOME) go(a, SCR_MAIN);
         else if (k == K_LEFT || k == K_RIGHT) battery_step(a, k == K_LEFT ? -1 : 1);
@@ -515,6 +578,7 @@ static void key_long(app_t *a, int k)
 {
     if (k == K_RUN) { if (a->edit) edit_end(a, true); a->locked = !a->locked; a->note = false; return; }
     if (a->screen == SCR_CHECK && k == K_HOME) go(a, SCR_LIST);
+    else if (a->screen == SCR_CHARGE && k == K_SWAP) charge_go(a);
     else if (a->screen == SCR_MAIN && k == K_HOME) { device_stats_reset(a->d); a->hints = false; }
     else if (a->screen == SCR_MAIN && k == K_M) go(a, SCR_STATS);
     else if (a->screen == SCR_STATS && k == K_HOME) device_stats_reset(a->d);
@@ -539,7 +603,8 @@ static void turn(app_t *a, int32_t n)
     device_t *d = a->d;
     if (a->edit && a->screen == SCR_LIST) limit_step((limit_item_t)a->focus[PAGE_POWER], &a->work, a->digit, n);
     else if (a->edit) { editor_t e = { (field_t)a->field, a->digit, false, 0 }; editor_step(&e, edited(a), n); }
-    else if (a->screen == SCR_MAIN) { if (!a->fault) edit_start(a); }          /* the first detent only opens voltage editing */
+    else if (a->screen == SCR_CHARGE) a->charge_row = (uint8_t)clamp((int64_t)a->charge_row + n, d->charge_set.type == CHG_NIMH ? CHG_ROWS : CHG_ROW_CELLS);
+    else if (a->screen == SCR_MAIN) { if (!a->fault && !charge_shown(d)) edit_start(a); }          /* the first detent only opens voltage editing */
     else if (a->screen == SCR_LIST && a->page != PAGE_ABOUT) {
         a->focus[a->page] = (uint8_t)clamp((int64_t)a->focus[a->page] + n, a->page == PAGE_POWER ? LIM_COUNT : SET_COUNT);
         show_focus(&a->first, a->focus[a->page]);
@@ -608,7 +673,7 @@ void app_step(app_t *a, const input_t *in)
     if (d->on_event) {                                      /* the output has just been turned on: by key or from the PC */
         d->on_event = false; a->asleep = false; a->active_at = a->now;
         a->note = false;
-        off_told(a, false);
+        if (!device_charging(d)) off_told(a, false);
         a->ground_due = hw_usb_host() && !(d->flags & FLAG_NO_USB_GROUND_NOTICE);
     }
     if (d->off_reason) {
@@ -616,6 +681,7 @@ void app_step(app_t *a, const input_t *in)
         d->off_reason = AUTO_NONE;
     }
     if (a->ground_due && !a->note) { a->ground_due = false; if (hw_output_is_on()) note(a, "PC ground may bypass CC", 4000); }
+    charge_watch(a);
     trip_t trip = hw_trip();
     if (trip.fault && !a->fault) {
         int count;

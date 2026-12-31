@@ -58,7 +58,7 @@ int main(void)
     lcd_init();                             /* 0.35 s of delays: USB is started after them */
     usb_init();
     fn_config cfg = { 320, 240, FN_CLASS_S, FN_DARK, strip, FN_STRIP_BYTES / 2, ops, 360, lcd_write, 0,
-                      { &fn_font_text15, &fn_font_text17, &fn_font_text20, &fn_font_num37, &fn_font_num46, 0 } };
+                      { &fn_font_text15, &fn_font_text17, &fn_font_text20, &fn_font_num37, &fn_font_num46, &fn_font_num55 } };
     bool light = dev.light, asleep = false;
     cfg.theme = light ? FN_LIGHT : FN_DARK;
     if (fn_init(&ui, &cfg)) for (;;) usb_poll();

@@ -67,6 +67,7 @@ typedef struct {
     bool on_event;                          /* the output has just turned on */
     caljob_t job;                           /* multimeter calibration; while it runs, it supplies the setpoint instead of sp */
     int8_t job_level;
+    charge_set_t charge_set;
     charge_t charge;                        /* while it runs, it supplies the setpoint and OVP, OCP instead of sp and limits */
     bool stream;                            /* a DATA line after every measurement */
     bool shot_request;                      /* send a screenshot after the reply */

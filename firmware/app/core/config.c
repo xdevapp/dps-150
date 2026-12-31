@@ -181,6 +181,20 @@ bool extra_load(const uint8_t *b, extra_t *e)
     return true;
 }
 
+_Static_assert(sizeof(charge_set_t) == 4 && CHARGE_SET_OFFSET + CHARGE_SET_LEN <= JOURNAL_OFFSET, "charge block");
+void charge_set_store(const charge_set_t *s, uint8_t out[CHARGE_SET_LEN])
+{
+    uint8_t *p = out;
+    put(&p, "DPSB", 4); put(&p, s, sizeof *s); put32(&p, crc32(out, CHARGE_SET_LEN - 4u));
+}
+bool charge_set_load(const uint8_t *b, charge_set_t *s)
+{
+    const uint8_t *p = b + CHARGE_SET_LEN - 4u;
+    if (memcmp(b, "DPSB", 4) || get32(&p) != crc32(b, CHARGE_SET_LEN - 4u)) return false;
+    memcpy(s, b + 4, sizeof *s);
+    return true;
+}
+
 #define JOURNAL_TAG 0x5053u
 
 void journal_entry(setpoints_t s, uint8_t out[JOURNAL_ENTRY])

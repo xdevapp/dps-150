@@ -61,7 +61,7 @@ The same steps in more detail: [docs/getting-started.md](docs/getting-started.md
 | Topic | Pages |
 |---|---|
 | **Install** | [Getting started](docs/getting-started.md) · [Installation](docs/install.md) · [Firmware files](release/README.md) · [Safety](docs/safety.md) · [Way back and recovery](docs/recovery.md) |
-| **Use** | [Main screen and keys](docs/use/main-screen.md) · [Protections](docs/use/protections.md) · [Current ranges](docs/use/current-ranges.md) · [Graph and statistics](docs/use/graph-and-statistics.md) · [Auto off](docs/use/auto-off.md) · [Calibration](docs/use/calibration.md) · [Settings](docs/use/settings.md) |
+| **Use** | [Main screen and keys](docs/use/main-screen.md) · [Charging](docs/use/charging.md) · [Protections](docs/use/protections.md) · [Current ranges](docs/use/current-ranges.md) · [Graph and statistics](docs/use/graph-and-statistics.md) · [Auto off](docs/use/auto-off.md) · [Calibration](docs/use/calibration.md) · [Settings](docs/use/settings.md) |
 | **Control from a PC** | [Overview](docs/pc/README.md) · [SCPI commands](docs/pc/scpi.md) · [Python library](docs/pc/python.md) · [MCP server](docs/pc/mcp.md) |
 | **Hardware** | [DPS-150](docs/hardware/dps150.md) · [DPS-150P](docs/hardware/dps150p.md) |
 | **Factory firmware** | [How it works](docs/hardware/factory-firmware.md) · [Its shortcomings](docs/hardware/factory-firmware-issues.md) |

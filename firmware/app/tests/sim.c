@@ -95,7 +95,7 @@ int main(int argc, char **argv)
     puts(ptsname(m)); fflush(stdout);
     device_load(&d, hw_flash(STOCK_PAGE_ADDR), sector);
     if (!d.has_cal || !d.has_limits) return fputs("no calibration in the file\n", stderr), 2;
-    fn_config cfg = { 320, 240, FN_CLASS_S, FN_DARK, strip, FN_STRIP_BYTES / 2, ops, 360, lcd, 0, { &fn_font_text15, &fn_font_text17, &fn_font_text20, &fn_font_num37, &fn_font_num46, 0 } };
+    fn_config cfg = { 320, 240, FN_CLASS_S, FN_DARK, strip, FN_STRIP_BYTES / 2, ops, 360, lcd, 0, { &fn_font_text15, &fn_font_text17, &fn_font_text20, &fn_font_num37, &fn_font_num46, &fn_font_num55 } };
     if (fn_init(&ui, &cfg)) return 2;
     app_init(&app, &d, ms());
     static fnirsi_t fn; fnirsi_init(&fn, frame_send);

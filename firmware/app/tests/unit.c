@@ -310,10 +310,36 @@ static void t_follow(void)
     d.auto_off_min = 5; vin = 20.0f;
 }
 
+/* The charging screens: choice, run, results */
+static void t_charge_ui(const uint8_t *page)
+{
+#define START() do { key(K_RIGHT); CHECK(app.screen == SCR_CHARGE, "charging screen"); hold(K_SWAP); } while (0)
+    vin = 20.0f; load = 1e9f; emf = 3.9f; soc = 0; d.sp = (setpoints_t){ 12000, 1000 }; d.charge_set = CHARGE_SET_DEFAULT; idle(5000); if (app.fault) key(K_SWAP);
+    CHECK(app.screen == SCR_MAIN && !pw_on, "-");
+    key(K_RIGHT); CHECK(app.screen == SCR_CHARGE, "charging screen"); SHOT("c01_setup"); key(K_RUN); CHECK(!pw_on && app.note, "RUN does not put 12 V on the battery"); idle(2100);
+    for (int t = 0; t < CHG_COUNT; t++) { charge_plan_t p; CHECK(d.charge_set.type == t && charge_choice(&d, &p), "every type gives a plan"); same_picture("type"); key(K_RIGHT); }
+    CHECK(d.charge_set.type == 0, "round"); wheel(9); CHECK(app.charge_row == CHG_ROW_RATE, "no cells for Li-ion"); key(K_RIGHT); key(K_RIGHT); key(K_RIGHT); key(K_RIGHT); CHECK(d.charge_set.rate == CHARGE_RATES - 1, "1C"); wheel(-9);
+    while (d.charge_set.type != CHG_NIMH) key(K_RIGHT); CHECK(d.charge_set.rate == 0, "a rate this type does not have"); wheel(9); CHECK(app.charge_row == CHG_ROW_CELLS, "cells"); for (int i = 0; i < 20; i++) key(K_RIGHT); CHECK(d.charge_set.cells == NIMH_CELLS_MAX, "cells"); SHOT("c02_nimh");
+    idle(50); device_load(&d, page, sector); CHECK(d.charge_set.type == CHG_NIMH && d.charge_set.cells == NIMH_CELLS_MAX, "stored"); app_init(&app, &d, now); idle(500);
+    d.charge_set = CHARGE_SET_DEFAULT; d.sp.v_mv = 12000; idle(100);
+    START(); CHECK(pw_on && app.screen == SCR_MAIN && pw_sp.v_mv == 4200 && d.charge.state == CHG_RUN, "charging"); idle(5000); SHOT("c03_cc");
+    key(K_SWAP); wheel(3); CHECK(!app.edit && d.sp.v_mv == 4200, "the setpoint cannot be edited"); key(K_M); CHECK(app.screen == SCR_MAIN, "no memory cells"); emf = 4.17f; idle(5000); SHOT("c04_cv");
+    key(K_HOME); CHECK(app.screen == SCR_LIST && pw_on, "menu"); SHOT("c05_menu"); d.auto_off_min = 1; idle(61000); CHECK(app.asleep && pw_on, "sleeps while charging");
+    emf = 4.195f; idle(12000); CHECK(d.charge.state == CHG_DONE && !pw_on && !app.asleep && app.screen == SCR_MAIN, "done: %d", d.charge.state); idle(3100); SHOT("c06_done"); d.auto_off_min = 5;
+    key(K_RUN); CHECK(!pw_on && d.charge.state == CHG_IDLE, "the first RUN only dismisses the result"); CHECK(d.sp.v_mv == 4200, "low voltage is still set");
+    emf = 3.9f; START(); idle(3000); step(1u << K_RUN, 0); CHECK(!pw_on, "RUN stops the charge at once"); step(0, 0); idle(3100); CHECK(d.charge.state == CHG_OFF && !pw_on, "stopped"); SHOT("c07_stopped"); key(K_SWAP); CHECK(d.charge.state == CHG_IDLE && !app.edit, "OK");
+    emf = 0; START(); idle(15000); CHECK(d.charge.state == CHG_NO_CURRENT, "no battery"); idle(3100); SHOT("c08_nobattery"); key(K_SWAP);
+    emf = 3.9f; START(); idle(3000); trip_now(FAULT_OCP); idle(200); CHECK(app.fault, "fault"); SHOT("c09_fault"); key(K_SWAP); CHECK(!app.fault && d.charge.state == CHG_OFF, "then the reminder to disconnect the battery"); key(K_SWAP);
+    emf = 4.6f; idle(200); START(); CHECK(!pw_on && app.note && app.screen == SCR_CHARGE, "battery above the target"); SHOT("c10_refused"); key(K_HOME);
+    emf = 3.9f; idle(200); START(); idle(1000); ask("OUTP OFF", ""); idle(200); CHECK(d.charge.state == CHG_OFF, "-"); ask("OUTP ON", ""); idle(200); CHECK(d.charge.state == CHG_IDLE && pw_on, "turned on from the PC: the result is gone"); ask("OUTP OFF", ""); idle(200);
+    d.light = true; fn_set_theme(&ua, FN_LIGHT); START(); idle(5000); SHOT("c11_light"); key(K_RUN); key(K_SWAP); d.light = false; fn_set_theme(&ua, FN_DARK);
+    emf = 0; d.sp = (setpoints_t){ 5000, 1000 };
+}
+
 static void t_app(const char *dir, const uint8_t *page)
 {
     static uint16_t s0[2400], s1[2400]; static fn_op ops[360];
-    fn_config ca = { 320, 240, FN_CLASS_S, FN_DARK, s0, 2400, ops, 360, send, 0, { &fn_font_text15, &fn_font_text17, &fn_font_text20, &fn_font_num37, &fn_font_num46, 0 } }, cb = ca;
+    fn_config ca = { 320, 240, FN_CLASS_S, FN_DARK, s0, 2400, ops, 360, send, 0, { &fn_font_text15, &fn_font_text17, &fn_font_text20, &fn_font_num37, &fn_font_num46, &fn_font_num55 } }, cb = ca;
     cb.buf = s1; cb.ops = 0; cb.ops_n = 0;
     CHECK(!fn_init(&ua, &ca) && !fn_init(&ub, &cb), "fn_init");
     shots = dir;
@@ -353,6 +379,7 @@ static void t_app(const char *dir, const uint8_t *page)
     hold(K_RUN); CHECK(app.locked, "key lock"); key(K_HOME); wheel(3); CHECK(app.screen == SCR_MAIN && !app.edit && !app.note, "locked"); SHOT("s18_locked"); hold(K_RUN); CHECK(!app.locked, "unlocked");
     t_power();
     t_follow();
+    t_charge_ui(page);
     idle(5000);
     d.auto_off_min = 1; idle(59000 - 5000); CHECK(!app.asleep, "too early to sleep"); idle(8000); CHECK(app.asleep && !app_backlight(&app), "asleep"); key(K_HOME); CHECK(!app.asleep && app.screen == SCR_MAIN, "the key only wakes"); idle(100);
     /* journal full -> one full record */

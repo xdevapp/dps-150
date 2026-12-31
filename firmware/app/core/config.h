@@ -53,6 +53,13 @@ typedef struct { float zero_ua, zero_ma; uint8_t battery, off_time, off_charge, 
 /* zero offset, A; battery capacity index; own calibration of the low ranges, k = 0: factory. Zero offsets and k,d pairs: DPS-150P only */
 #define EXTRA_DEFAULT (extra_t){ .battery = 7 }                         /* 1000 mAh */
 #define EXTRA_LEN (4u + 28u + 4u)
+/* What was last chosen on the charging screen; a block of its own right after the extra one. "DPSB", data, CRC-32 */
+#define CHARGE_SET_OFFSET (EXTRA_OFFSET + EXTRA_LEN)
+#define CHARGE_SET_LEN 12u
+typedef struct { uint8_t type, rate, battery, cells; } charge_set_t;    /* charge_type_t; index of the rate; index into battery_mah in ui/app.c; NiMH cells */
+#define CHARGE_SET_DEFAULT (charge_set_t){ .battery = 7, .cells = 1 }
+void charge_set_store(const charge_set_t *s, uint8_t out[CHARGE_SET_LEN]);
+bool charge_set_load(const uint8_t *b, charge_set_t *s);
 void extra_store(const extra_t *e, uint8_t out[EXTRA_LEN]);
 bool low_range_ok(const linear_t *l, bool ma);              /* 100..400 µA/V or 10..40 mA/V; offset within the same bound as the zero offset */
 bool extra_load(const uint8_t *b, extra_t *e);

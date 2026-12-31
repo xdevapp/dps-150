@@ -11,10 +11,10 @@ Screens are drawn by the firmware's own code on a PC.
 <tr>
 <td><img src="../../images/150-main-off.png" width="320"
 alt="Main screen just after power-up: dashes in place of the readings, OFF, V set 5.00 V, I set 1.000 A, OVP 30.00
-V, OCP 5.100 A, Time 00:00:00, Q 0.000 mAh, E 0.000 mWh"></td>
+V, OCP 5.100 A"></td>
 <td><img src="../../images/150-main-cv.png" width="320"
-alt="Main screen with the output on in constant voltage: 12.00 V, 0.960 A, 11.52 W, ON, CV, a blue bar under the
-current, Q 1.067 mAh, E 12.80 mWh"></td>
+alt="Main screen with the output on in constant voltage: 12.00 V, 0.960 A, 11.52 W, ON, CV, a green field,
+1.067 mAh, 12.80 mWh"></td>
 </tr>
 <tr>
 <td>Just after power-up. Dashes stand in place of the readings until the first measurement, about 0.1 s.</td>
@@ -22,8 +22,7 @@ current, Q 1.067 mAh, E 12.80 mWh"></td>
 </tr>
 <tr>
 <td><img src="../../images/150-main-cc.png" width="320"
-alt="Main screen with the output on in constant current: 8.00 V, 2.000 A, 16.00 W, ON, an orange CC label and a full
-orange bar under the current"></td>
+alt="Main screen with the output on in constant current: 8.00 V, 2.000 A, 16.00 W, ON, CC"></td>
 </tr>
 <tr>
 <td>Output on, constant current (<code>CC</code>): the load takes all of <b>I set</b>, so the voltage is below <b>V
@@ -31,23 +30,23 @@ set</b>.</td>
 </tr>
 </table>
 
+The colour of the large field is the state of the output: grey is off, green is on, blue is charging, orange is a finished
+charge, red is a fault. The title line of the other screens has the same colour.
+
 | Place | What it shows |
 |---|---|
-| Left, top | Voltage measured at the output, 0.01 V steps. |
-| Left, middle | Current measured at the output. DPS-150: amperes, 0.001 A steps. DPS-150P: µA, mA or A, see [current-ranges.md](current-ranges.md). |
-| Bar under the current | The current as a share of **I set**. It changes colour from 90 %. |
-| Left, bottom | Power, voltage times current. DPS-150: watts. DPS-150P: mW or W. |
+| Field, right | Voltage (0.01 V steps) and current measured at the output. DPS-150: amperes, 0.001 A steps. DPS-150P: µA, mA or A, see [current-ranges.md](current-ranges.md). |
 | `ON` / `OFF` | State of the output. With the output off the readings are dim. |
-| `CV` / `CC` / `Vin` / `‒` | `CV`: the device holds the voltage. `CC`: the device limits the current to **I set**. `Vin`: the input voltage limits the output, see [below](#when-the-input-limits-the-output). `‒`: the output is off. |
-| **V set**, **I set** | The setpoints: the voltage to hold and the current limit. |
+| `CV` / `CC` / `Vin low` | `CV`: the device holds the voltage. `CC`: the device limits the current to **I set**. `Vin low`: the input voltage limits the output, see [below](#when-the-input-limits-the-output). |
 | **OVP**, **OCP** | The overvoltage and overcurrent limits. You change them in the menu: [protections.md](protections.md). |
-| **Time** | How long the output has been on, `hh:mm:ss`. |
-| **Q**, **E** | Charge and energy delivered: [graph-and-statistics.md](graph-and-statistics.md). |
+| Field, bottom left | How long the output has been on, `hh:mm:ss`. |
+| **V set**, **I set** | The setpoints: the voltage to hold and the current limit. |
+| Bottom row | Power, charge and energy delivered: [graph-and-statistics.md](graph-and-statistics.md). |
 
 The readings are averaged: the digits change 2.5 times a second, and a real jump shows at once. Last digits that
 noise makes unsure are drawn grey.
 
-The bottom row shows **Q** and **E**. For 3 s after a key press it shows the key labels instead. A note from the
+The bottom row shows power, charge and energy. For 3 s after a key press it shows the key labels instead. A note from the
 device also appears in this row; the notes are listed [at the end of this page](#notes-in-the-bottom-row).
 
 ## The keys
@@ -87,8 +86,8 @@ hold action.</td>
 </tr>
 </table>
 
-On the main screen the labels are hidden until you press a key. To see them without changing anything, press **<** or
-**>**: these two keys do nothing on the main screen.
+On the main screen the labels are hidden until you press a key. To see them without changing anything, press **<**: this
+key does nothing on the main screen.
 
 ### What each key does on each screen
 
@@ -96,7 +95,9 @@ On the main screen the labels are hidden until you press a key. To see them with
 
 | Screen | Home | M | < and > | ⇆ | knob |
 |---|---|---|---|---|---|
-| Main | **Menu**: open the menu. Hold: **Zero** the counters and statistics | **M1**…**M6**: open the memory cells. Hold: **Stats** | nothing | **Set**: edit the setpoints. Hold: **Graph** | the first click opens the voltage for editing |
+| Main | **Menu**: open the menu. Hold: **Zero** the counters and statistics | **M1**…**M6**: open the memory cells. Hold: **Stats** | **>** is **Charge**: [charging.md](charging.md) | **Set**: edit the setpoints. Hold: **Graph** | the first click opens the voltage for editing |
+| Charge a battery | **Back** | nothing | change the marked row | Hold: **Start** | choose a row |
+| Main, charging or its result | **Menu** | Hold: **Stats** | nothing | **OK** closes the result. Hold: **Graph** | nothing |
 | Main, a fault is shown | **Menu** | nothing | nothing | **Reset**: clear the fault | nothing |
 | Editing a setpoint or a cell | **Done**: keep | **Cancel**: put the old values back | move to another digit | **Next**: voltage ↔ current | change the marked digit |
 | Editing a limit | **Done** | **Cancel** | move to another digit | nothing | change the marked digit |
@@ -201,7 +202,7 @@ The device only steps the voltage down. The output cannot go higher than about 0
 
 When **V set** is closer than 0.1 V to the input voltage, or above it, for 1 s:
 
-- the label `Vin` takes the place of `CV` (also with the output off);
+- the label `Vin low` takes the place of `CV` (also with the output off);
 - the note `Input 20.0 V limits the output`, with the measured input voltage, shows once for 4 s on the main screen.
 
 The label goes away 1 s after **V set** is 0.2 V or more below the input.
@@ -220,7 +221,7 @@ alt="The same screen after the note has gone: 19.90 V, 1.592 A, the orange Vin l
 </tr>
 <tr>
 <td><b>V set</b> is 25.00 V, the input gives 20.0 V: the output stops at 19.90 V. The note appears once.</td>
-<td>The <code>Vin</code> label stays while the setpoint is too close to the input.</td>
+<td>The <code>Vin low</code> label stays while the setpoint is too close to the input.</td>
 </tr>
 </table>
 
