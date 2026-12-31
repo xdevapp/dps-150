@@ -26,7 +26,7 @@ static void in_work(fn_numval *n, uint8_t digit)
     for (int i = digit; i < n->point; i++) if (n->d[i] == ' ') n->d[i] = '0';
 }
 
-static const char *const lim_name[LIM_COUNT] = { "OVP", "OCP", "OPP", "OTP", "LVP" }, *const lim_unit[LIM_COUNT] = { "V", "A", "W", "\xC2\xB0" "C", "V" };
+static const char *const lim_name[LIM_COUNT] = { "OVP", "OCP", "OPP", "OTP", "LVP" }, *const lim_unit[LIM_COUNT] = { "V", "A", "W", ("\xC2\xB0" "C"), "V" };
 
 /* Measured number: dashes while there are no measurements; uncertain last digits are grey */
 static void reading(fn_numval *n, const app_t *a, int ch, int ints, int frac, const char *unit)
@@ -343,7 +343,7 @@ static void stats(fn_ctx *c, const app_t *a)
 /* Calibration: what to connect -> points read from a multimeter -> summary */
 static void cal_screen(fn_ctx *c, const app_t *a)
 {
-    static const char *const title[4] = { "Voltage calibration", "Current calibration", "Current, mA range", "Current, \xC2\xB5" "A range" };
+    static const char *const title[4] = { "Voltage calibration", "Current calibration", "Current, mA range", ("Current, \xC2\xB5" "A range") };
     static const char *const how[4] = {
         "Connect only a voltmeter to the output. The output goes up to 26 V. At each point enter what the meter shows. Holds for the present input voltage.",
         "Connect only an ammeter to the output, 10 A socket. Currents up to 4.8 A. At each point enter what the meter shows. Unplug the PC.",
