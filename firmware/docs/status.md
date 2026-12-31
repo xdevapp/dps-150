@@ -28,6 +28,8 @@ measurement.
 | Auto off at a charge: 40 mAh to 50 Ah | yes | yes | [auto off](use/auto-off.md) |
 | Auto off below a current | 5 mA to 1 A | 1 mA to 1 A | [auto off](use/auto-off.md) |
 | Fuse: off when the load stays at the current limit | yes | yes | [the fuse](use/auto-off.md#the-fuse) |
+| Program: up to 8 voltages by the clock, or on-off cycles | yes | yes | [program](use/program.md) |
+| Own OVP and OCP for each memory cell | yes | yes | [main screen](use/main-screen.md) |
 | Soft start: 0.5 to 5 s | yes | yes | [soft start](use/auto-off.md#soft-start) |
 | Current ranges µA, mA and A, switched automatically | not there: one range | yes | [current ranges](use/current-ranges.md) |
 | Current range `A only`; current zero `Measured` | not there | yes | [current ranges](use/current-ranges.md) |

@@ -304,7 +304,7 @@ static void t_cal(const char *dir)
 static const char *at_dir;
 static void at_run(float a, int n) { live(a, 0, 0, n); }
 static void at_key(int k) { press(k, false); }
-static void at_start(void) { app2.screen = SCR_MAIN; d.sp = (setpoints_t){ 5000, 2000 }; if (app2.note_stays) at_key(K_LEFT); press(K_RUN, false); CHECK(out_on, "output is on"); }
+static void at_start(void) { if (app2.note_stays) at_key(K_LEFT); app2.screen = SCR_MAIN; d.sp = (setpoints_t){ 5000, 2000 }; press(K_RUN, false); CHECK(out_on, "output is on"); }
 static void at_stop(void) { out_on = false; live(0, 0, 0, 2); }
 static void at_pick(int item, int k, bool ok) { pick(item, 0); while (app2.option != k) { input_t in = { 0, 0, 0, app2.option < k ? 1 : -1, ++now2 }; app_step(&app2, &in); } press(ok ? K_SWAP : K_HOME, false); app2.screen = SCR_MAIN; }
 static void at_shot(const char *n) { shot(at_dir, n); }

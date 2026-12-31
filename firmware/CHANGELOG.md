@@ -7,6 +7,9 @@ are in [release/](release/README.md).
 
 - Fuse: the output goes off when the load stays at the current limit for 0.2 to 3 s. Off by default.
 - Soft start: the voltage rises from 0 V in 0.5 to 5 s. Off by default.
+- Program: up to 8 voltages, each for its own time, repeated as many times as needed.
+- On-off cycles with their own on and off times, for relays and for power-cycling a device.
+- A memory cell can carry its own OVP and OCP. Cells without them work as before.
 - The statistics show the resistance of the load. With a timer set, the main screen shows the time that is left.
 - Compared with 0.4.2 also: charging of batteries, the factory USB protocol, OVP that follows the voltage, status-colour
   screens, screen sleep with the output on.

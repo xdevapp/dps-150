@@ -64,6 +64,26 @@ typedef struct { uint8_t type, rate, battery, cells; } charge_set_t;    /* charg
 typedef struct { uint8_t fuse, ramp, spare[2]; } out_set_t;             /* indexes into fuse_ms and ramp_ms in device.c */
 void out_set_store(const out_set_t *s, uint8_t out[OUT_SET_LEN]);
 bool out_set_load(const uint8_t *b, out_set_t *s);
+/* The memory cells' own limits: 0 = loading the cell leaves the limit as it is. "DPSL", data, CRC-32 */
+#define CELL_LIM_OFFSET (OUT_SET_OFFSET + OUT_SET_LEN)
+#define CELL_LIM_LEN (8u + 4u * N_PRESETS)
+typedef struct { uint16_t ovp, ocp; } cell_lim_t;                       /* units of limit_format: 0.01 V, mA */
+void cell_lim_store(const cell_lim_t s[N_PRESETS], uint8_t out[CELL_LIM_LEN]);
+bool cell_lim_load(const uint8_t *b, cell_lim_t s[N_PRESETS]);          /* values out of range read as 0 */
+/* Program: a list of voltages, or on-off cycles. Times in 0.1 s. "DPSP", data, CRC-32 */
+#define PROG_SET_OFFSET (CELL_LIM_OFFSET + CELL_LIM_LEN)
+#define PROG_SET_LEN 52u
+#define PROG_STEPS 8
+#define PROG_DS_MAX 60000u                                              /* 100 min */
+#define PROG_TIMES_MAX 9999u
+typedef struct {
+    uint8_t cycles, spare[3];                                           /* cycles: on-off instead of the list */
+    uint16_t repeat, count, on_ds, off_ds;                              /* repeat: runs of the list; count: of the cycle; 0 = until stopped */
+    struct { uint16_t cv, ds; } step[PROG_STEPS];                       /* 0.01 V, 0 = output off; ds = 0: step not used */
+} prog_set_t;
+#define PROG_SET_DEFAULT (prog_set_t){ .repeat = 1, .count = 100, .on_ds = 10, .off_ds = 10 }
+void prog_set_store(const prog_set_t *s, uint8_t out[PROG_SET_LEN]);
+bool prog_set_load(const uint8_t *b, prog_set_t *s);
 void charge_set_store(const charge_set_t *s, uint8_t out[CHARGE_SET_LEN]);
 bool charge_set_load(const uint8_t *b, charge_set_t *s);
 void extra_store(const extra_t *e, uint8_t out[EXTRA_LEN]);

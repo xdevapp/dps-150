@@ -51,6 +51,7 @@ static look_t look(const app_t *a)
     const uint8_t s = a->d->charge.state;
     if (a->fault) return (look_t){ FN_ERROR, FN_ON_STATE, FN_ON_STATE };
     if (s == CHG_RUN) return (look_t){ FN_SEL, FN_ON_SEL, FN_ON_SEL };
+    if (a->d->prog.run && !a->d->prog.live) return (look_t){ FN_WARN, FN_ON_WARN, FN_ON_WARN };     /* the output will turn on by itself */
     if (a->d->on) return (look_t){ FN_OK, FN_ON_STATE, FN_ON_STATE };
     if (s > CHG_OFF) return (look_t){ FN_ERROR, FN_ON_STATE, FN_ON_STATE };
     if (s != CHG_IDLE) return (look_t){ FN_WARN, FN_ON_WARN, FN_ON_WARN };
@@ -194,25 +195,35 @@ static void main_screen(fn_ctx *c, const app_t *a)
     if (a->fault) fault_field(c, a, l);
     else if (charge_shown(d)) { charge_field(c, a, l); return; }
     else {
-        const fn_role word = d->on ? l.fg : FN_TEXT2;
+        const prog_t *p = &d->prog;
+        const fn_role word = d->on || p->run ? l.fg : FN_TEXT2;
         big_readings(c, a, l);
-        fn_text(c, fn_un(c), 12, 12, d->on ? "ON" : "OFF", word, l.bg, FN_LEFT);
-        if (d->on || a->vin_low) fn_text(c, fn_un(c), 12, 46, d->on && d->cc ? "CC" : a->vin_low ? "Vin low" : "CV", d->on ? l.fg : FN_WARN, l.bg, FN_LEFT);
+        fn_text(c, fn_un(c), 12, 12, p->run ? p->live ? "ON" : "PAUSE" : d->on ? "ON" : "OFF", word, l.bg, FN_LEFT);
+        if (p->run ? d->on && p->live : d->on || a->vin_low) fn_text(c, fn_un(c), 12, 46, d->on && d->cc ? "CC" : a->vin_low && !p->run ? "Vin low" : "CV", d->on ? l.fg : FN_WARN, l.bg, FN_LEFT);
         for (int k = 0; k < 2 && d->has_limits; k++) {
             const limit_item_t it = k ? LIM_OCP : LIM_OVP;
             out_t o;
             out_init(&o, t, sizeof t);
+            if (p->run) {
+                const uint32_t at = k ? p->round + 1u : p->at + 1u, of = k ? p->rounds : p->n;
+                out_str(&o, k ? "Run " : "Step "); out_u32(&o, at);
+                if (of) { out_ch(&o, '/'); out_u32(&o, of); }
+                fn_text(c, fn_lb(c), 12, 84 + 22 * k, t, word, l.bg, FN_LEFT);
+                continue;
+            }
             out_str(&o, lim_name[it]); out_ch(&o, ' '); out_float(&o, limit_get(it, &d->limits), 2); out_ch(&o, ' '); out_str(&o, lim_unit[it]);
             fn_text(c, fn_lb(c), 12, 84 + 22 * k, t, word, l.bg, FN_LEFT);
         }
-        const bool left = d->on && d->off_limit.ms;             /* a timer is set: what is left of it instead of the time that has passed */
+        const bool left = p->run || (d->on && d->off_limit.ms);             /* a timer is set: what is left of it instead of the time that has passed */
         if (left) t[0] = '-';
-        hms(t + left, left ? (d->off_limit.ms - (d->off_ms < d->off_limit.ms ? d->off_ms : d->off_limit.ms) + 999u) / 1000u : d->on_ms / 1000u);
+        const uint32_t rest = p->due - d->now;
+        hms(t + left, p->run ? ((int32_t)rest > 0 ? rest + 999u : 0u) / 1000u : left ? (d->off_limit.ms - (d->off_ms < d->off_limit.ms ? d->off_ms : d->off_limit.ms) + 999u) / 1000u : d->on_ms / 1000u);
         fn_text(c, fn_tx(c), 12, 138, t, word, l.bg, FN_LEFT);
     }
     for (int k = 0; k < 2; k++) {
         const bool focus = !a->fault && k == (a->edit ? a->field : FIELD_VOLTAGE);
-        number(&n, k ? d->sp.i_ma : d->sp.v_mv / 10u, k ? 1 : 2, k ? 3 : 2, k ? "A" : "V");
+        const setpoints_t s = d->prog.run ? (setpoints_t){ d->prog.step[d->prog.at].mv, d->prog.i_ma } : d->sp;
+        number(&n, k ? s.i_ma : s.v_mv / 10u, k ? 1 : 2, k ? 3 : 2, k ? "A" : "V");
         if (a->edit && focus) in_work(&n, a->digit);
         fn_settile(c, k ? XH : 0, ROW1, 158, ROW1_H, k ? "I set" : "V set", &n, a->edit && focus ? FN_ST_EDIT : FN_ST_NORMAL);
     }
@@ -257,6 +268,45 @@ static void charge_screen(fn_ctx *c, const app_t *a)
     }
     fn_label(c, fn_lb(c), 12, FN_ROW_TITLE + LIST_ROWS * hl, 26, s->type == CHG_NIMH ? "Start with empty cells: it stops by charge" : s->type >= CHG_PB_6V ? "Ventilate the room. No float charge afterwards" : "One cell only. Check the polarity",
              FN_WARN, FN_BG, FN_LEFT, 0);
+    keys(c, a);
+}
+
+/* Program: kind, number of runs, then the steps or the two times of a cycle */
+static void prog_screen(fn_ctx *c, const app_t *a)
+{
+    const prog_set_t *s = &a->d->prog_set;
+    const int hl = c->z->row, total = prog_rows(a->d), first = a->prog_first, wl = FN_COL_FULL - (total > LIST_ROWS ? FN_GAP : 0);
+    head(c, a, "Program", "");
+    fn_tile(c, X0, FN_ROW_TITLE, wl, LIST_ROWS * hl, FN_ZONE1);
+    for (int i = first; i < total && i < first + LIST_ROWS; i++) {
+        const bool here = i == a->prog_row, edit = a->edit && here;
+        fn_row_t r;
+        fn_numval n;
+        char t[24];
+        out_t o;
+        out_init(&o, t, sizeof t);
+        fn_row_init(&r, t);
+        r.num = &n;
+        if (here) r.st = FN_ST_SEL;
+        if (i == PRG_KIND) { r.label = "Kind"; r.num = 0; r.value = s->cycles ? "On-off cycles" : "List of steps"; }
+        else if (i == PRG_TIMES) {
+            const uint16_t k = s->cycles ? s->count : s->repeat;
+            r.label = "Repeat";
+            if (k || edit) number(&n, k, 4, 0, "\xC3\x97"); else { r.num = 0; r.value = "Until stopped"; }
+        } else if (s->cycles) { r.label = i == PRG_ON ? "On for" : "Off for"; number(&n, i == PRG_ON ? s->on_ds : s->off_ds, 4, 1, "s"); }
+        else {
+            const uint16_t cv = s->step[i - PRG_REST].cv, ds = s->step[i - PRG_REST].ds;
+            const bool time = edit && a->field;                     /* the number at the right is the one being edited */
+            out_u32(&o, (uint32_t)(i - PRG_REST + 1)); out_str(&o, ".  ");
+            if (!ds && !edit) { r.num = 0; r.value = "Not used"; }
+            else if (time) { out_float(&o, (float)cv / 100.0f, 2); out_str(&o, " V for"); number(&n, ds, 4, 1, "s"); }
+            else { out_float(&o, (float)ds / 10.0f, 1); out_str(&o, " s"); number(&n, cv, 2, 2, "V"); if (!cv && !edit) { r.num = 0; r.value = "Output off"; } }
+        }
+        if (edit) in_work(&n, a->digit);
+        fn_row(c, X0, FN_ROW_TITLE + hl * (i - first), wl, &r);
+    }
+    if (total > LIST_ROWS) fn_scroll(c, X0 + FN_COL_FULL, FN_ROW_TITLE, LIST_ROWS * hl, first, LIST_ROWS, total, FN_BG);
+    fn_label(c, fn_lb(c), 12, FN_ROW_TITLE + LIST_ROWS * hl, 26, s->cycles ? "V and I as set on the main screen" : "Current as set on the main screen", FN_TEXT2, FN_BG, FN_LEFT, 0);
     keys(c, a);
 }
 
@@ -567,7 +617,21 @@ static void cells(fn_ctx *c, const app_t *a)
         if (a->edit && a->field == i) in_work(&v, a->digit);
         fn_num(c, &nf, xr, fn_ty(f, y, hl), &v);
     }
-    fn_para(c, lb, xp + pad, y0 + FN_GAP + hl * 4 + 6, wp - 2 * pad, "Nothing changes before Load.", FN_TEXT2, FN_ZONE1, 1, 0);
+    for (int i = 0; i < 2; i++) {                                   /* the cell's own limits; dashes: the limit stays as it is */
+        const limit_item_t it = i ? LIM_OCP : LIM_OVP;
+        const int y = y0 + FN_GAP + hl * (i + 3), frac = i ? 3 : 2, ints = i ? 1 : 2;
+        const uint16_t mem = i ? d->cell_lim[a->cell].ocp : d->cell_lim[a->cell].ovp;
+        const bool edit = a->edit && a->field == EDIT_OVP + i;
+        fn_numfmt nf;
+        fn_label(c, lb, xp + pad, y, hl, lim_name[it], FN_TEXT2, FN_ZONE1, FN_LEFT, f);
+        fn_numfmt_init(&nf, f, FN_TEXT2, FN_ZONE1);
+        if (d->has_limits) { number(&v, limit_units(it, &d->limits), ints, frac, 0); fn_num(c, &nf, xn, fn_ty(f, y, hl), &v); }
+        nf.col = mem || edit ? FN_TEXT : FN_TEXT2;
+        if (mem || edit) number(&v, mem, ints, frac, lim_unit[it]); else { fn_fmt_dashes(&v, 4, ints); v.unit = lim_unit[it]; }
+        if (edit) in_work(&v, a->digit);
+        fn_num(c, &nf, xr, fn_ty(f, y, hl), &v);
+    }
+    fn_para(c, lb, xp + pad, y0 + FN_GAP + hl * 5 + 4, wp - 2 * pad, a->edit && a->field >= EDIT_OVP ? "Zero: Load leaves it as it is." : "Nothing changes before Load.", FN_TEXT2, FN_ZONE1, 1, 0);
     keys(c, a);
     if (a->toast) {
         char t[12] = "M1: saved";
@@ -588,6 +652,7 @@ void app_draw(fn_ctx *c, void *app)
     case SCR_GRAPH: graph(c, a); break;
     case SCR_STATS: stats(c, a); break;
     case SCR_CHARGE: charge_screen(c, a); break;
+    case SCR_PROGRAM: prog_screen(c, a); break;
     case SCR_CAL: cal_screen(c, a); break;
     default: screen_check(c, (void *)(uintptr_t)&a->check); break;
     }

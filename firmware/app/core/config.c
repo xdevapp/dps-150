@@ -181,24 +181,40 @@ bool extra_load(const uint8_t *b, extra_t *e)
     return true;
 }
 
-_Static_assert(sizeof(charge_set_t) == 4 && sizeof(out_set_t) == 4 && CHARGE_SET_LEN == 12 && OUT_SET_LEN == 12 && OUT_SET_OFFSET + OUT_SET_LEN <= JOURNAL_OFFSET, "small blocks");
-/* tag, 4 bytes of data, CRC-32 */
-static void small_store(const char *tag, const void *s, uint8_t out[12])
+_Static_assert(sizeof(charge_set_t) + 8 == CHARGE_SET_LEN && sizeof(out_set_t) + 8 == OUT_SET_LEN && sizeof(cell_lim_t) * N_PRESETS + 8 == CELL_LIM_LEN
+               && sizeof(prog_set_t) + 8 == PROG_SET_LEN && PROG_SET_OFFSET + PROG_SET_LEN <= JOURNAL_OFFSET, "small blocks");
+/* tag, data, CRC-32; len: of the whole block */
+static void small_store(const char *tag, const void *s, uint8_t *out, uint32_t len)
 {
     uint8_t *p = out;
-    put(&p, tag, 4); put(&p, s, 4); put32(&p, crc32(out, 8));
+    put(&p, tag, 4); put(&p, s, len - 8u); put32(&p, crc32(out, len - 4u));
 }
-static bool small_load(const char *tag, const uint8_t *b, void *s)
+static bool small_load(const char *tag, const uint8_t *b, void *s, uint32_t len)
 {
-    const uint8_t *p = b + 8;
-    if (memcmp(b, tag, 4) || get32(&p) != crc32(b, 8)) return false;
-    memcpy(s, b + 4, 4);
+    const uint8_t *p = b + len - 4u;
+    if (memcmp(b, tag, 4) || get32(&p) != crc32(b, len - 4u)) return false;
+    memcpy(s, b + 4, len - 8u);
     return true;
 }
-void charge_set_store(const charge_set_t *s, uint8_t out[CHARGE_SET_LEN]) { small_store("DPSB", s, out); }
-bool charge_set_load(const uint8_t *b, charge_set_t *s) { return small_load("DPSB", b, s); }
-void out_set_store(const out_set_t *s, uint8_t out[OUT_SET_LEN]) { small_store("DPSO", s, out); }
-bool out_set_load(const uint8_t *b, out_set_t *s) { return small_load("DPSO", b, s); }
+void charge_set_store(const charge_set_t *s, uint8_t out[CHARGE_SET_LEN]) { small_store("DPSB", s, out, CHARGE_SET_LEN); }
+bool charge_set_load(const uint8_t *b, charge_set_t *s) { return small_load("DPSB", b, s, CHARGE_SET_LEN); }
+void out_set_store(const out_set_t *s, uint8_t out[OUT_SET_LEN]) { small_store("DPSO", s, out, OUT_SET_LEN); }
+bool out_set_load(const uint8_t *b, out_set_t *s) { return small_load("DPSO", b, s, OUT_SET_LEN); }
+void cell_lim_store(const cell_lim_t s[N_PRESETS], uint8_t out[CELL_LIM_LEN]) { small_store("DPSL", s, out, CELL_LIM_LEN); }
+bool cell_lim_load(const uint8_t *b, cell_lim_t s[N_PRESETS])
+{
+    if (!small_load("DPSL", b, s, CELL_LIM_LEN)) return false;
+    for (int k = 0; k < N_PRESETS; k++) { if (s[k].ovp > V_MAX_MV / 10u) s[k].ovp = 0; if (s[k].ocp > I_MAX_MA) s[k].ocp = 0; }
+    return true;
+}
+void prog_set_store(const prog_set_t *s, uint8_t out[PROG_SET_LEN]) { small_store("DPSP", s, out, PROG_SET_LEN); }
+bool prog_set_load(const uint8_t *b, prog_set_t *s)
+{
+    if (!small_load("DPSP", b, s, PROG_SET_LEN)) return false;
+    bool ok = s->cycles <= 1 && s->repeat <= PROG_TIMES_MAX && s->count <= PROG_TIMES_MAX && s->on_ds <= PROG_DS_MAX && s->off_ds <= PROG_DS_MAX;
+    for (int k = 0; k < PROG_STEPS; k++) ok = ok && s->step[k].cv <= V_MAX_MV / 10u && s->step[k].ds <= PROG_DS_MAX;
+    return ok;
+}
 
 #define JOURNAL_TAG 0x5053u
 

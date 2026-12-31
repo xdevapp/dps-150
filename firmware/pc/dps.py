@@ -138,7 +138,7 @@ class DPS:
     def setpoints(self): return tuple(float(x) for x in self.ask('VOLT?;CURR?').split(';'))
     def is_on(self): return self.ask('OUTP?') == '1'
     def reason(self):
-        """ON, or why the output is off: NONE KEY PC TIME CHARGE CURRENT LINK FUSE CAL BATTERY OVP OCP OPP OTP LVP HANG FAST CC."""
+        """ON, or why the output is off: NONE KEY PC TIME CHARGE CURRENT LINK FUSE PROGRAM FAIL CAL BATTERY OVP OCP OPP OTP LVP HANG FAST CC."""
         return self.ask('OUTP:REAS?')
 
     def on(self): self.ask('OUTP ON')

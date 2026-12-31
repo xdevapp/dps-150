@@ -187,7 +187,7 @@ A port that opens but does not answer raises `LinkLost` with `link lost: the dev
 | `on()` | | turns the output on, with no watchdog and no time limit |
 | `off()` | | turns the output off |
 | `is_on()` | `True` or `False` | |
-| `reason()` | text | `'ON'`, or why the output is off: `NONE`, `KEY`, `PC`, `TIME`, `CHARGE`, `CURRENT`, `LINK`, `FUSE`, `CAL`, `OVP`, `OCP`, `OPP`, `OTP`, `LVP`, `HANG`, `FAST`, `CC`. The meanings: [scpi.md](scpi.md#why-the-output-is-off) |
+| `reason()` | text | `'ON'`, or why the output is off: `NONE`, `KEY`, `PC`, `TIME`, `CHARGE`, `CURRENT`, `LINK`, `FUSE`, `PROGRAM`, `FAIL`, `CAL`, `OVP`, `OCP`, `OPP`, `OTP`, `LVP`, `HANG`, `FAST`, `CC`. The meanings: [scpi.md](scpi.md#why-the-output-is-off) |
 | `power_on(max_seconds, on_end=None)` | seconds | turns the output on under the watchdog and with a time limit. Returns the time limit in force. `on_end()` is called, from the background thread, when the output has turned off. `ValueError` if `max_seconds` is not above 0 |
 | `power_off()` | | turns the output off, then turns the watchdog off and puts back the earlier time limit |
 | `powered(max_seconds)` | context manager | `power_on()` at the start of the `with` block, `power_off()` at its end |

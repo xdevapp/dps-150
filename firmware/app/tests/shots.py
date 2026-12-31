@@ -32,6 +32,9 @@ SHOTS = {
     '150-auto-time': 'auto_time', '150-auto-charge': 'auto_charge', '150-auto-current': 'auto_current', '150-auto-all': 'auto_all',
     '150-link-lost': 'link_lost',
     '150-fuse-choice': 'f01_fuse_choice', '150-fuse': 'f03_fuse', '150-load': 'f05_load', '150-timer': 'f06_timer',
+    # program, limits of memory cells
+    '150-program': 'g03_list', '150-program-edit': 'g02_edit', '150-cycles': 'g07_cycles', '150-program-on': 'g04_on', '150-program-pause': 'g05_pause',
+    '150-cell-limits': 'm03_set',
     # settings
     '150-system': 's06_system', '150-system-2': 's22_system_mid', '150-system-3': 's11_switches',
     '150p-system': 'p150_4', '150p-system-2': 'p150_pd_row',

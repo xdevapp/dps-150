@@ -78,7 +78,7 @@ static void set(fnirsi_t *f, device_t *d, uint8_t reg, const uint8_t *p, uint8_t
         if (!(v >= 0.0f)) return;                                   /* NaN too */
         bool amps = reg == R_ISET || (reg >= R_PRESET && reg < R_OVP && (reg - R_PRESET) & 1);
         if (reg < R_OVP && v > (amps ? I_MAX : 30.0f)) return;
-        if (reg <= R_ISET && device_charging(d)) return;
+        if (reg <= R_ISET && device_busy(d)) return;
         if (reg == R_VSET) d->sp = setpoints_from_float(v, setpoint_amps(d->sp));
         else if (reg == R_ISET) d->sp = setpoints_from_float(setpoint_volts(d->sp), v);
         else if (reg >= R_PRESET && reg < R_OVP) {
@@ -88,6 +88,7 @@ static void set(fnirsi_t *f, device_t *d, uint8_t reg, const uint8_t *p, uint8_t
         } else if (reg >= R_OVP && d->has_limits) {
             limit_item_t it = (limit_item_t)(reg - R_OVP);
             uint32_t was = limit_units(it, &d->limits);
+            d->lim_due = (cell_lim_t){ 0 };
             limit_set(it, &d->limits, v);
             if (limit_units(it, &d->limits) != was) d->save_pending = true;
         }

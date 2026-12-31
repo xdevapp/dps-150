@@ -40,6 +40,7 @@ of the second one.
 |---|---|
 | [use/main-screen.md](use/main-screen.md) | the screen, the keys, setpoints, **RUN**, the key lock, memory cells M1–M6 |
 | [use/charging.md](use/charging.md) | charging a battery |
+| [use/program.md](use/program.md) | a list of voltages by the clock, on-off cycles |
 | [use/protections.md](use/protections.md) | the limits, the fault screen, what turns the output off |
 | [use/graph-and-statistics.md](use/graph-and-statistics.md) | the graph, the counters, the statistics, the battery life estimate |
 | [use/auto-off.md](use/auto-off.md) | output off after a time, at a charge, below a current |

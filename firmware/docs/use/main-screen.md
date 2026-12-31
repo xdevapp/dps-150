@@ -95,7 +95,7 @@ key does nothing on the main screen.
 
 | Screen | Home | M | < and > | ⇆ | knob |
 |---|---|---|---|---|---|
-| Main | **Menu**: open the menu. Hold: **Zero** the counters and statistics | **M1**…**M6**: open the memory cells. Hold: **Stats** | **>** is **Charge**: [charging.md](charging.md) | **Set**: edit the setpoints. Hold: **Graph** | the first click opens the voltage for editing |
+| Main | **Menu**: open the menu. Hold: **Zero** the counters and statistics | **M1**…**M6**: open the memory cells. Hold: **Stats** | **<** is **Prog**: [program.md](program.md); **>** is **Charge**: [charging.md](charging.md) | **Set**: edit the setpoints. Hold: **Graph** | the first click opens the voltage for editing |
 | Charge a battery | **Back** | nothing | change the marked row | Hold: **Start** | choose a row |
 | Main, charging or its result | **Menu** | Hold: **Stats** | nothing | **OK** closes the result. Hold: **Graph** | nothing |
 | Main, a fault is shown | **Menu** | nothing | nothing | **Reset**: clear the fault | nothing |
@@ -293,6 +293,11 @@ Next"></td>
 
 The cells are written to flash when the output is off. If you save or edit a cell with the output on, turn the
 output off before you remove power, otherwise the change is lost.
+
+A cell can also carry its own **OVP** and **OCP**: hold **⇆** (**Edit**) and press **⇆** (**Next**) until the limit is
+marked. Dashes, or zero while editing, mean that **Load** leaves the limit as it is; **Save** does not change the
+limits of the cell. When a cell is loaded with the output on, its limits come into force once the voltage and the
+current have fallen below them, after 2 s at the latest.
 
 From a PC the cells are read and written with the memory commands in [../pc/scpi.md](../pc/scpi.md).
 

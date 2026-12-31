@@ -4,6 +4,7 @@
 #include "config.h"
 #include "caljob.h"
 #include "charge.h"
+#include "program.h"
 #include "fmt.h"
 #include "limits.h"
 #include "protect.h"
@@ -69,6 +70,10 @@ typedef struct {
     int8_t job_level;
     charge_set_t charge_set;
     out_set_t out_set;
+    cell_lim_t cell_lim[N_PRESETS], lim_due;    /* lim_due: limits of a cell loaded with the output on wait until V and I are below them */
+    uint32_t lim_at;
+    prog_set_t prog_set;
+    prog_t prog;                            /* while it runs, it supplies the setpoint and switches the output */
     uint32_t cc_ms;                         /* how long the output has been at the current limit */
     uint32_t now, ramp_from; bool ramping;  /* now: time of the last device_poll; soft start: the voltage goes up from 0 since ramp_from */
     charge_t charge;                        /* while it runs, it supplies the setpoint and OVP, OCP instead of sp and limits */
@@ -83,9 +88,10 @@ bool device_zero_start(device_t *d, uint32_t now);      /* needs the output on a
 void device_zero_clear(device_t *d);                    /* back to the factory zero */
 void hw_range_floor(range_t r);             /* finest range allowed */
 #endif
-typedef enum { AUTO_NONE, AUTO_TIME, AUTO_CHARGE, AUTO_CURRENT, AUTO_LINK, AUTO_FUSE } auto_off_t;   /* LINK: the PC went silent; FUSE: the load stayed at the current limit */
+typedef enum { AUTO_NONE, AUTO_TIME, AUTO_CHARGE, AUTO_CURRENT, AUTO_LINK, AUTO_FUSE, AUTO_PROGRAM, AUTO_NO_START } auto_off_t;   /* LINK: the PC went silent; FUSE: the load stayed at the current limit;
+                                             * PROGRAM: it has finished; NO_START: the output did not start in the middle of it */
 /* Why the output is off. The first values match auto_off_t; WHY_FAULT + fault_t is a protection trip */
-enum { WHY_NONE, WHY_KEY = AUTO_FUSE + 1, WHY_PC, WHY_CAL, WHY_CHARGE, WHY_FAULT };
+enum { WHY_NONE, WHY_KEY = AUTO_NO_START + 1, WHY_PC, WHY_CAL, WHY_CHARGE, WHY_FAULT };
 #define AUTO_ARM 10                         /* 1 s: charging the capacitors does not count as a load */
 #define AUTO_LOW_MS 10000u                  /* the current must stay below the limit for this long */
 void device_off(device_t *d, uint8_t why);  /* switch off and remember the reason, if the output was on */
@@ -120,6 +126,11 @@ void device_cal_update(device_t *d);        /* call after the calibration change
 typedef enum { CHARGE_OK, CHARGE_BUSY, CHARGE_NO_CAL, CHARGE_LOW_INPUT, CHARGE_BATTERY_HIGH, CHARGE_NO_START } charge_start_t;
 charge_start_t device_charge_start(device_t *d, const charge_plan_t *p);
 bool device_charging(device_t *d);          /* also notices that the output has been turned off behind the back of the charge */
+typedef enum { PROGRAM_OK, PROGRAM_BUSY, PROGRAM_NO_CAL, PROGRAM_EMPTY, PROGRAM_LOW_INPUT, PROGRAM_NO_START } program_start_t;
+program_start_t device_program_start(device_t *d);
+bool device_active(const device_t *d);      /* the output is on, or a program will turn it on by itself */
+bool device_busy(device_t *d);              /* a charge or a program supplies the setpoint */
+void device_cell_load(device_t *d, int k);  /* setpoint and, if the cell has them, limits */
 /* OVP below the setpoint would trip as soon as the output is on: raise it. Never lowers it. */
 void device_ovp_follow(device_t *d);
 /* Setpoints, limits, calibration -> power stage (if changed). */

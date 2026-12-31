@@ -173,6 +173,8 @@ time limit ([auto off](#auto-off)).
 | `CURRENT` | auto off: the current stayed below the limit | both |
 | `LINK` | the link watchdog: the PC went silent | both |
 | `FUSE` | the fuse: the load stayed at the current limit, see [auto-off.md](../use/auto-off.md#the-fuse) | both |
+| `PROGRAM` | the program has finished, or it is in a pause, see [program.md](../use/program.md) | both |
+| `FAIL` | the output did not start in the middle of a program | both |
 | `CAL` | the calibration on the screen ended or was stopped | both |
 | `OVP` | output voltage above the OVP limit | both |
 | `OCP` | output current above the OCP limit | both |

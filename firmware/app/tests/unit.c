@@ -31,6 +31,7 @@ void hw_power_set(setpoints_t s, const limits_t *l, const calibration_t *c) { pw
 trip_t hw_trip(void) { return pw_trip; }
 void hw_trip_clear(void) { pw_trip.fault = 0; }
 bool hw_usb_host(void) { return usb_pc; }
+static float pw_hold;                        /* > 0: the output is still at this voltage */
 static float emf, soc, battery_ah = 1.0f;     /* emf > 0: a battery of 0.15 ohm instead of the load */
 static float unmap(const linear_t *l, float y) { return (y - l->d) / l->k; }
 static void pins(float pin[PIN_COUNT])
@@ -39,6 +40,7 @@ static void pins(float pin[PIN_COUNT])
     float i = v / load; bool cc = i > setpoint_amps(pw_sp);
     if (cc) { i = setpoint_amps(pw_sp); v = i * load; }
     if (emf > 0) { v = pw_on ? setpoint_volts(pw_sp) : emf; i = pw_on ? (v - emf) / 0.15f : 0; if (i < 0) i = 0; cc = i > setpoint_amps(pw_sp); if (cc) i = setpoint_amps(pw_sp); v = emf + i * 0.15f; }
+    if (pw_hold > 0) v = pw_hold;
     float vs = setpoint_volts(pw_sp); int sg = vs < pw_cal.v_meas.t1 ? 0 : vs < pw_cal.v_meas.t2 ? 1 : 2;
     pin[PIN_VIN] = vin / 14.3f; pin[PIN_VOUT] = unmap(&pw_cal.v_meas.seg[sg], v); pin[PIN_IOUT] = unmap(&pw_cal.i_meas.seg[0], i);
     if (pin[PIN_IOUT] >= 0.5958f) pin[PIN_IOUT] = unmap(&pw_cal.i_meas.seg[1], i);
@@ -327,6 +329,78 @@ static void t_fuse(void)
     d.out_set = (out_set_t){ 0 }; d.save_pending = true; load = 1e9f; idle(300);
 }
 
+#define LIMU(it) limit_units(it, &d.limits)
+/* Limits of the memory cells; the program: steps, cycles, every way it can end */
+static void digits(int value, int n, int from)      /* types a number: the digit `from` is chosen at first */
+{
+    for (int k = from; k > 0; k--) key(K_LEFT);
+    for (int k = 0, w = 1; k < n; k++, w = 1) { for (int j = k; j < n - 1; j++) w *= 10; if (!k) wheel(-9); wheel(value / w % 10); step(0, 0); if (k < n - 1) key(K_RIGHT); }
+}
+static void t_cells(void)
+{
+    vin = 30.0f; load = 1e9f; idle(5000); while (app.screen != SCR_MAIN) key(K_HOME);
+    CHECK(!d.cell_lim[1].ovp && !d.cell_lim[1].ocp, "no limits by default"); limit_set(LIM_OVP, &d.limits, 15); limit_set(LIM_OCP, &d.limits, 5);
+    d.presets[1] = (setpoints_t){ 5000, 1000 }; key(K_M); while (app.cell != 1) key(K_RIGHT); SHOT("m01_none"); key(K_SWAP); CHECK(d.sp.v_mv == 5000 && LIMU(LIM_OVP) == 1500 && LIMU(LIM_OCP) == 5000, "a cell without limits leaves them");
+    key(K_M); hold(K_SWAP); key(K_SWAP); key(K_SWAP); CHECK(app.edit && app.field == EDIT_OVP, "OVP"); digits(600, 4, 1); SHOT("m02_edit"); key(K_SWAP); digits(1200, 4, 0); key(K_HOME); CHECK(d.cell_lim[1].ovp == 600 && d.cell_lim[1].ocp == 1200 && LIMU(LIM_OVP) == 1500, "set: %d %d", d.cell_lim[1].ovp, d.cell_lim[1].ocp);
+    hold(K_SWAP); key(K_SWAP); key(K_SWAP); wheel(5); key(K_M); CHECK(d.cell_lim[1].ovp == 600, "Cancel"); SHOT("m03_set");
+    d.presets[2] = (setpoints_t){ 24000, 1000 }; key(K_SWAP); CHECK(app.screen == SCR_MAIN && LIMU(LIM_OVP) == 600 && LIMU(LIM_OCP) == 1200, "limits come with the cell");
+    key(K_M); while (app.cell != 2) key(K_RIGHT); key(K_SWAP); idle(50); CHECK(LIMU(LIM_OVP) == 2500 && LIMU(LIM_OCP) == 1200, "a cell without its own OVP: follows as before");
+    /* output on: 24 -> 5 V; OVP 6 V waits until the output is down */
+    key(K_RUN); idle(500); key(K_M); while (app.cell != 1) key(K_RIGHT); key(K_SWAP); pw_hold = 24.0f; hold(K_SWAP); CHECK(d.sp.v_mv == 5000 && pw_on, "loaded"); idle(300); CHECK(LIMU(LIM_OVP) == 2500, "still falling"); pw_hold = 0; idle(300); CHECK(LIMU(LIM_OVP) == 600 && pw_on, "down: in force");
+    d.sp.v_mv = 24000; idle(200); key(K_M); while (app.cell != 1) key(K_RIGHT); key(K_SWAP); pw_hold = 24.0f; hold(K_SWAP); idle(2300); CHECK(LIMU(LIM_OVP) == 600, "does not wait for ever"); pw_hold = 0;
+    d.cell_lim[1].ovp = 300; key(K_RUN); idle(300); key(K_M); key(K_SWAP); CHECK(LIMU(LIM_OVP) == 600 && d.ovp_moved, "OVP of the cell below its voltage is raised: %u", LIMU(LIM_OVP));
+    d.presets[1] = (setpoints_t){ 5000, 1000 }; idle(5000); device_flush(&d); cell_lim_t got[N_PRESETS]; CHECK(cell_lim_load(sector + CELL_LIM_OFFSET, got) && got[1].ovp == 300 && got[1].ocp == 1200 && !got[2].ovp, "stored");
+    uint8_t b[CELL_LIM_LEN]; got[0].ovp = 9999; cell_lim_store(got, b); CHECK(cell_lim_load(b, got) && !got[0].ovp, "out of range reads as none");
+    memset(d.cell_lim, 0, sizeof d.cell_lim); limit_set(LIM_OVP, &d.limits, 15); limit_set(LIM_OCP, &d.limits, 5); d.lim_due = (cell_lim_t){ 0 };
+}
+static void say(const char *q, const char *want) { char t[64]; out_t o; out_init(&o, t, sizeof t); device_line(&d, q, strlen(q), &o); CHECK(!strcmp(t, want), "%s -> %s", q, t); }
+static void prog_start(void) { while (app.screen != SCR_MAIN) key(K_HOME); if (app.note_stays) { key(K_LEFT); while (app.screen != SCR_MAIN) key(K_HOME); } key(K_LEFT); CHECK(app.screen == SCR_PROGRAM, "Prog"); hold(K_SWAP); }
+static void t_program(void)
+{
+    vin = 30.0f; load = 24; d.sp = (setpoints_t){ 12000, 2000 }; idle(5000); while (app.screen != SCR_MAIN) key(K_HOME); SHOT("g00_main");
+    key(K_LEFT); CHECK(app.screen == SCR_PROGRAM && !d.prog_set.cycles, "list"); SHOT("g01_empty"); hold(K_SWAP); CHECK(!pw_on && !d.prog.run && app.note && app.screen == SCR_PROGRAM, "empty: refused"); key(K_RUN); CHECK(!pw_on, "RUN does not start from here"); idle(2100);
+    static const int st[3][2] = { { 500, 20 }, { 0, 10 }, { 1234, 15 } };
+    for (int k = 0; k < 3; k++) { wheel(-99); wheel(PRG_REST + k); step(0, 0); key(K_SWAP); digits(st[k][0], 4, 1); key(K_SWAP); digits(st[k][1], 5, 3); if (k == 2) SHOT("g02_edit"); key(K_HOME); CHECK(d.prog_set.step[k].cv == st[k][0] && d.prog_set.step[k].ds == st[k][1], "step %d: %d %d", k, d.prog_set.step[k].cv, d.prog_set.step[k].ds); }
+    key(K_SWAP); wheel(3); key(K_M); CHECK(d.prog_set.step[2].cv == 1234, "Cancel"); wheel(-99); wheel(1); key(K_SWAP); digits(2, 4, 3); key(K_HOME); CHECK(d.prog_set.repeat == 2, "twice"); SHOT("g03_list");
+    /* two rounds: 2 s 5 V, 1 s off, 1.5 s 12.34 V */
+    limit_set(LIM_OVP, &d.limits, 6); d.off_limit.ms = 3000; d.off_limit.amps = 5; d.out_set.ramp = 4;
+    key(K_HOME); prog_start(); CHECK(pw_on && d.prog.run && pw_sp.v_mv == 5000 && pw_sp.i_ma == 2000 && app.screen == SCR_MAIN, "started at once with the first voltage: %u", pw_sp.v_mv); CHECK(LIMU(LIM_OVP) == 1334, "OVP covers the highest voltage %u", LIMU(LIM_OVP));
+    uint32_t t0 = now; int edges = 0, was = 1;
+    while (d.prog.run && now - t0 < 20000) {
+        step(0, 0); if (pw_on != was) { edges++; was = pw_on; } CHECK(!pw_on || pw_sp.v_mv == 5000 || pw_sp.v_mv == 12340, "only voltages of the list: %u", pw_sp.v_mv);
+        if (now - t0 == 1000) { SHOT("g04_on"); say("VOLT 7", ""); say("SYST:ERR?", "-221,\"Settings conflict\"\n"); wheel(2); key(K_M); key(K_RIGHT); CHECK(app.screen == SCR_MAIN && !app.edit, "the keys do nothing"); }
+        if (now - t0 > 2500 && now - t0 <= 2510) { CHECK(!pw_on, "pause"); SHOT("g05_pause"); say("OUTP ON", ""); say("SYST:ERR?", "-221,\"Settings conflict\"\n"); say("SYST:BOOT", ""); say("SYST:ERR?", "-221,\"Settings conflict\"\n"); CHECK(!pw_on && d.prog.run && !d.boot_request, "nobody interferes"); }
+    }
+    CHECK(!pw_on && now - t0 > 8900 && now - t0 < 9100 && edges == 5, "length %u, edges %d", now - t0, edges); step(0, 0); CHECK(app.note_stays && !strcmp(app.note_text, "Program finished"), "told: %s", app.note_text); SHOT("g06_done"); say("OUTP:REAS?", "PROGRAM\n");
+    CHECK(d.sp.v_mv == 12000, "the setpoint is intact"); idle(5000); CHECK(!pw_on, "stays off"); d.off_limit.ms = 0; d.off_limit.amps = 0; d.out_set.ramp = 0;
+    /* cycles */
+    prog_start(); step(1u << K_RUN, 0); step(0, 0); CHECK(!pw_on && !d.prog.run, "RUN stops it"); idle(100);
+    key(K_LEFT); key(K_SWAP); CHECK(d.prog_set.cycles, "cycles"); wheel(PRG_ON); key(K_SWAP); digits(5, 5, 3); key(K_HOME); wheel(1); key(K_SWAP); digits(3, 5, 3); key(K_HOME); wheel(-99); wheel(1); key(K_SWAP); digits(20, 4, 3); key(K_HOME); SHOT("g07_cycles"); key(K_HOME);
+    int st0 = pw_starts; prog_start(); t0 = now; while (d.prog.run && now - t0 < 60000) { step(0, 0); if (pw_on) CHECK(pw_sp.v_mv == 12000, "-"); } CHECK(pw_starts - st0 == 20 && now - t0 > 15900 && now - t0 < 16100, "%d starts in %u ms", pw_starts - st0, now - t0);
+    /* RUN in the pause: it must not come back; the same for the PC, the watchdog and a protection */
+#define TO_PAUSE() do { idle(100); prog_start(); for (int k = 0; k < 300 && pw_on; k++) step(0, 0); CHECK(!pw_on && d.prog.run, "pause"); } while (0)
+#define DEAD(what) do { st0 = pw_starts; CHECK(!pw_on && !d.prog.run, what); idle(3000); CHECK(!pw_on && pw_starts == st0, "stays off after: %s", what); } while (0)
+    TO_PAUSE(); step(1u << K_RUN, 0); step(0, 0); DEAD("RUN in the pause"); say("OUTP:REAS?", "KEY\n");
+    TO_PAUSE(); hold(K_RUN); DEAD("a long RUN in the pause"); if (app.locked) hold(K_RUN); CHECK(!app.locked, "-");
+    TO_PAUSE(); say("OUTP OFF", ""); DEAD("PC in the pause"); say("OUTP:REAS?", "PC\n");
+    TO_PAUSE(); say("*RST", ""); DEAD("*RST in the pause");
+    d.prog_set.off_ds = 100; TO_PAUSE(); say("OUTP:WATC 1", ""); idle(1500); DEAD("PC link lost in the pause"); key(K_LEFT); if (app.screen != SCR_MAIN) key(K_HOME); d.prog_set.off_ds = 3;
+    TO_PAUSE(); app.asleep = true; step(1u << K_RUN, 0); step(0, 0); DEAD("RUN with the screen asleep");
+    prog_start(); idle(200); trip_now(FAULT_OCP); idle(50); CHECK(app.fault, "fault"); DEAD("a protection"); key(K_SWAP);
+    d.out_set.fuse = 1; load = 4; prog_start(); idle(600); DEAD("the fuse"); say("OUTP:REAS?", "FUSE\n"); d.out_set.fuse = 0; load = 24; key(K_LEFT); key(K_HOME);
+    TO_PAUSE(); pw_dead = true; idle(600); pw_dead = false; CHECK(!strcmp(app.note_text, "Program: output did not start"), "%s", app.note_text); DEAD("the output did not start");
+    vin = 10; idle(300); prog_start(); CHECK(!strcmp(app.note_text, "Input voltage is too low"), "%s", app.note_text); DEAD("input too low"); vin = 30; idle(5000);
+    d.policy.key_on = false; prog_start(); DEAD("keys may not turn on"); d.policy.key_on = true; idle(2100);
+    /* no flash erase while it runs; sleeps through the switching */
+    TO_PAUSE(); int e0 = erases; d.save_pending = true; idle(1000); CHECK(erases == e0 && d.save_pending, "no erase while it runs"); charge_plan_t p; charge_plan(CHG_LI_FULL, 0, 1000, 1, &p); CHECK(device_charge_start(&d, &p) == CHARGE_BUSY && !device_cal_start(&d, CALJ_VOLT), "nothing else starts"); step(1u << K_RUN, 0); step(0, 0); idle(100); CHECK(erases == e0 + 1, "saved after it");
+    d.prog_set.count = 0; uint16_t sleep = d.auto_off_min; d.auto_off_min = 1; prog_start(); idle(70000); CHECK(d.prog.run && app.asleep, "endless, the screen sleeps"); st0 = pw_starts; idle(8000); CHECK(pw_starts - st0 >= 9 && app.asleep, "still switching"); step(1u << K_RUN, 0); step(0, 0); DEAD("RUN"); d.auto_off_min = sleep; app.asleep = false;
+    /* a loop held up for long: no burst of steps after it */
+    prog_start(); idle(100); now += 10000; st0 = pw_starts; idle(300); CHECK(pw_starts - st0 <= 1, "no rushing: %d", pw_starts - st0); device_off(&d, WHY_KEY);
+    prog_set_t got; d.save_pending = true; idle(300); CHECK(prog_set_load(sector + PROG_SET_OFFSET, &got) && !memcmp(&got, &d.prog_set, sizeof got), "stored"); uint8_t b[PROG_SET_LEN]; got.on_ds = 65000; prog_set_store(&got, b); CHECK(!prog_set_load(b, &got), "out of range is ignored");
+    d.prog_set = PROG_SET_DEFAULT; d.save_pending = true; limit_set(LIM_OVP, &d.limits, 15); load = 1e9f; idle(5000);
+}
+#undef LIMU
+
 /* OVP goes up with a voltage set by hand, never down by itself; the screen sleeps with the output on and wakes for events */
 static void t_follow(void)
 {
@@ -418,6 +492,8 @@ static void t_app(const char *dir, const uint8_t *page)
     t_power();
     t_follow();
     t_fuse();
+    t_cells();
+    t_program();
     t_charge_ui(page);
     idle(5000);
     d.auto_off_min = 1; idle(59000 - 5000); CHECK(!app.asleep, "too early to sleep"); idle(8000); CHECK(app.asleep && !app_backlight(&app), "asleep"); key(K_HOME); CHECK(!app.asleep && app.screen == SCR_MAIN, "the key only wakes"); idle(100);
@@ -459,7 +535,7 @@ static void t_cal(const char *dir, const uint8_t *page)
 #define AT_APP app
 #define AT_ON pw_on
 static void at_run(float a, int n) { load = a > 0 ? setpoint_volts(d.sp) / a : 1e9f; idle(n * 100); }
-static void at_start(void) { while (app.screen != SCR_MAIN) key(K_HOME); d.sp = (setpoints_t){ 5000, 2000 }; if (app.note_stays) key(K_LEFT); key(K_RUN); CHECK(pw_on, "output is on"); }
+static void at_start(void) { if (app.note_stays) key(K_LEFT); while (app.screen != SCR_MAIN) key(K_HOME); d.sp = (setpoints_t){ 5000, 2000 }; key(K_RUN); CHECK(pw_on, "output is on"); }
 static void at_stop(void) { key(K_RUN); idle(200); CHECK(!pw_on, "output is off"); }
 static void at_key(int k) { key(k); }
 static void at_pick(int item, int k, bool ok)
