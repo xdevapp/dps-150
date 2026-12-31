@@ -205,7 +205,10 @@ static void main_screen(fn_ctx *c, const app_t *a)
             out_str(&o, lim_name[it]); out_ch(&o, ' '); out_float(&o, limit_get(it, &d->limits), 2); out_ch(&o, ' '); out_str(&o, lim_unit[it]);
             fn_text(c, fn_lb(c), 12, 84 + 22 * k, t, word, l.bg, FN_LEFT);
         }
-        hms(t, d->on_ms / 1000u); fn_text(c, fn_tx(c), 12, 138, t, word, l.bg, FN_LEFT);
+        const bool left = d->on && d->off_limit.ms;             /* a timer is set: what is left of it instead of the time that has passed */
+        if (left) t[0] = '-';
+        hms(t + left, left ? (d->off_limit.ms - (d->off_ms < d->off_limit.ms ? d->off_ms : d->off_limit.ms) + 999u) / 1000u : d->on_ms / 1000u);
+        fn_text(c, fn_tx(c), 12, 138, t, word, l.bg, FN_LEFT);
     }
     for (int k = 0; k < 2; k++) {
         const bool focus = !a->fault && k == (a->edit ? a->field : FIELD_VOLTAGE);
@@ -414,6 +417,21 @@ static void amps(fn_numval *n, double a, uint8_t least)     /* no finer than the
 static void amps(fn_numval *n, double a, uint8_t least) { (void)least; number(n, (uint32_t)(a * 1000.0 + 0.5), 1, 3, "A"); }
 #define LEAST(x) 0
 #endif
+/* "12.5 ohm": resistance of the load; empty while there is too little current to tell */
+static void load_text(const app_t *a, out_t *o)
+{
+#if HAS_RANGES
+    const float scale = i_views[a->i_view].scale;
+#else
+    const float scale = 1000.0f;
+#endif
+    const int32_t v = a->calm[0].shown, i = a->calm[1].shown;
+    if (!a->d->on || a->d->ramping || !a->calm[0].started || !a->calm[1].started || i < 5 || v < 5) return;
+    const float r = (float)v / 100.0f / ((float)i / scale);
+    out_str(o, "Load ");
+    if (r < 999.5f) out_float(o, r, r < 9.995f ? 2 : r < 99.95f ? 1 : 0); else out_float(o, r / 1000.0f, r < 9995.0f ? 2 : r < 99950.0f ? 1 : 0);
+    out_str(o, r < 999.5f ? " \xCE\xA9" : " k\xCE\xA9");
+}
 static void stats(fn_ctx *c, const app_t *a)
 {
     static const char *const label[6] = { "Minimum", "Average", "Maximum", "Time", "Battery", "Lasts" };
@@ -421,7 +439,11 @@ static void stats(fn_ctx *c, const app_t *a)
     const uint32_t mah = battery_mah[d->extra.battery < BATTERY_COUNT ? d->extra.battery : 0];
     const double avg = d->on_ms ? d->ah * 3600000.0 / (double)d->on_ms : 0.0, hours = avg > 5e-8 ? (double)mah / 1000.0 / avg : 0.0;
     const int hl = c->z->row;
-    head(c, a, "Statistics", "");
+    char t[24] = "";
+    out_t o;
+    out_init(&o, t, sizeof t);
+    load_text(a, &o);
+    head(c, a, "Statistics", t);
     fn_tile(c, X0, FN_ROW_TITLE, FN_COL_FULL, 6 * hl + 2 * FN_GAP, FN_ZONE1);
     for (int i = 0; i < 6; i++) {
         fn_row_t r;

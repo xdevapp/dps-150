@@ -289,6 +289,44 @@ static void t_power(void)
     ntc = 3.3f; idle(300); d.sp = (setpoints_t){ 5000, 1000 }; ntc = 1.65f; load = 1e9f;
 }
 
+/* Fuse: off when the load stays at the current limit; soft start; resistance of the load; what is left of the timer */
+static void pick(int item, int option)
+{
+    while (app.screen != SCR_MAIN) key(K_HOME);
+    key(K_HOME); while (app.page != PAGE_SYSTEM) key(K_RIGHT);
+    wheel(-99); wheel(item); step(0, 0); key(K_SWAP); CHECK(app.screen == SCR_CHOICE, "choice"); wheel(-99); wheel(option); step(0, 0);
+}
+static void t_fuse(void)
+{
+    char q[64]; out_t o;
+    vin = 30.0f; load = 1e9f; d.sp = (setpoints_t){ 12000, 1000 }; limit_set(LIM_OVP, &d.limits, 15); idle(5000);
+    CHECK(!d.out_set.fuse && !d.out_set.ramp, "both are off by default");
+    load = 4; key(K_RUN); CHECK(pw_sp.v_mv == 12000, "without soft start the voltage is there at once"); idle(20000); CHECK(pw_on && d.cc, "without the fuse the limit just holds"); key(K_RUN); idle(200);
+    pick(SET_FUSE, 2); SHOT("f01_fuse_choice"); key(K_HOME); CHECK(!d.out_set.fuse, "browsing and Back change nothing"); pick(SET_FUSE, 2); key(K_SWAP); CHECK(d.out_set.fuse == 2, "0.5 s"); SHOT("f02_fuse_row"); key(K_HOME);
+    load = 1e9f; key(K_RUN); idle(5000); CHECK(pw_on, "no load: stays on"); load = 4; idle(300); CHECK(pw_on, "shorter than the delay"); load = 24; idle(5000); CHECK(pw_on, "a dip is forgiven");
+    load = 4; uint32_t snd = played; idle(800); CHECK(!pw_on && app.note_stays && played > snd && !strcmp(app.note_text, "Fuse: current limit reached"), "fuse: %d %s", pw_on, app.note_text); SHOT("f03_fuse");
+    out_init(&o, q, sizeof q); device_line(&d, "OUTP:REAS?", 10, &o); CHECK(!strcmp(q, "FUSE\n"), "%s", q);
+    idle(5000); CHECK(!pw_on, "stays off"); key(K_LEFT);
+    emf = 3.7f; charge_plan_t p; charge_plan(CHG_LI_FULL, 0, 1000, 1, &p); d.sp.v_mv = 4200; CHECK(device_charge_start(&d, &p) == CHARGE_OK, "-"); idle(5000); CHECK(pw_on && d.cc, "charging is not the business of the fuse"); device_off(&d, WHY_KEY); idle(300); d.charge.state = CHG_IDLE; emf = 0; idle(100);
+    pick(SET_FUSE, 0); key(K_SWAP); key(K_HOME);
+    /* soft start */
+    pick(SET_RAMP, 3); key(K_SWAP); CHECK(d.out_set.ramp == 3, "2 s"); key(K_HOME); d.sp = (setpoints_t){ 12000, 1000 }; load = 24; device_stats_reset(&d); idle(300);
+    key(K_RUN); CHECK(pw_on && pw_sp.v_mv < 200, "starts from zero: %u", pw_sp.v_mv);
+    for (int k = 0, was = 0; k < 190; k++) { step(0, 0); CHECK((int)pw_sp.v_mv >= was && (int)pw_sp.v_mv - was <= 130, "even steps: %d after %d", (int)pw_sp.v_mv, was); was = (int)pw_sp.v_mv; if (k == 95) { CHECK(was > 5500 && was < 6200, "half way: %d", was); SHOT("f04_ramp"); } }
+    idle(300); CHECK(pw_sp.v_mv == 12000 && !d.ramping, "the whole voltage"); idle(1500); CHECK(d.has_min && d.i_min > 0.45f, "the rise is not in the statistics: %g", (double)d.i_min);
+    d.sp.v_mv = 13000; idle(20); CHECK(pw_sp.v_mv == 13000, "afterwards a new setpoint acts at once"); d.sp.v_mv = 12000;
+    step(1u << K_RUN, 0); CHECK(!pw_on, "off at once"); step(0, 0); idle(100); CHECK(pw_sp.v_mv == 12000, "-");
+    key(K_RUN); idle(500); step(1u << K_RUN, 0); step(0, 0); idle(50); key(K_RUN); CHECK(pw_on && pw_sp.v_mv < 200, "turned off half way: from zero again"); idle(3000);
+    out_init(&o, q, sizeof q); device_line(&d, "OUTP OFF;OUTP ON", 16, &o); CHECK(pw_on && pw_sp.v_mv < 200, "from the PC too"); idle(2500); out_init(&o, q, sizeof q); device_line(&d, "VOLT 9;OUTP ON", 14, &o); CHECK(pw_sp.v_mv == 9000, "OUTP ON with the output on is not a new start"); d.sp.v_mv = 12000;
+    /* resistance of the load, what is left of the timer */
+    idle(3000); hold(K_M); CHECK(app.screen == SCR_STATS, "-"); SHOT("f05_load"); key(K_HOME); d.off_limit.ms = 300000; device_auto_restart(&d); idle(28000); SHOT("f06_timer"); d.off_limit.ms = 0; key(K_RUN); idle(300); CHECK(!pw_on, "-");
+    device_flush(&d); out_set_t got; CHECK(out_set_load(sector + OUT_SET_OFFSET, &got) && got.ramp == 3 && !got.fuse, "stored");
+    sector[OUT_SET_OFFSET + 5] ^= 1; CHECK(!out_set_load(sector + OUT_SET_OFFSET, &got), "a corrupted block is ignored"); sector[OUT_SET_OFFSET + 5] ^= 1;
+    static device_t other; static uint8_t page[STOCK_PAGE_LEN]; memset(page, 0xFF, sizeof page); device_load(&other, page, sector); CHECK(other.out_set.ramp == 3 && other.charge_set.type == d.charge_set.type, "survives a restart");
+    memset(sector + OUT_SET_OFFSET, 0xFF, OUT_SET_LEN); device_load(&other, page, sector); CHECK(!other.out_set.ramp && !other.out_set.fuse && other.has_cal, "a record of the previous version: off");
+    d.out_set = (out_set_t){ 0 }; d.save_pending = true; load = 1e9f; idle(300);
+}
+
 /* OVP goes up with a voltage set by hand, never down by itself; the screen sleeps with the output on and wakes for events */
 static void t_follow(void)
 {
@@ -379,6 +417,7 @@ static void t_app(const char *dir, const uint8_t *page)
     hold(K_RUN); CHECK(app.locked, "key lock"); key(K_HOME); wheel(3); CHECK(app.screen == SCR_MAIN && !app.edit && !app.note, "locked"); SHOT("s18_locked"); hold(K_RUN); CHECK(!app.locked, "unlocked");
     t_power();
     t_follow();
+    t_fuse();
     t_charge_ui(page);
     idle(5000);
     d.auto_off_min = 1; idle(59000 - 5000); CHECK(!app.asleep, "too early to sleep"); idle(8000); CHECK(app.asleep && !app_backlight(&app), "asleep"); key(K_HOME); CHECK(!app.asleep && app.screen == SCR_MAIN, "the key only wakes"); idle(100);

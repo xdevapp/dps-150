@@ -39,6 +39,7 @@ static const struct { const char *name; uint8_t count; } setting[SET_COUNT] = {
     [SET_THEME] = { "Theme", 2 }, [SET_PD] = { "USB-PD input", COUNT(pd_volts) }, [SET_CAL] = { "Calibration", CAL_KINDS + 1 },
     [SET_OFF_TIME] = { "Output off after", COUNT(out_min) }, [SET_OFF_CHARGE] = { "Output off at", BATTERY_COUNT + 1 },
     [SET_OFF_CURRENT] = { "Output off below", COUNT(out_ma) },
+    [SET_FUSE] = { "Fuse: off at I limit", FUSE_COUNT }, [SET_RAMP] = { "Soft start", RAMP_COUNT },
 #if HAS_RANGES
     [SET_RANGE] = { "Current range", 2 }, [SET_ZERO] = { "Current zero", 2 },
 #endif
@@ -72,6 +73,8 @@ int setting_get(const device_t *d, int item)
     case SET_OFF_TIME: return d->extra.off_time < COUNT(out_min) ? d->extra.off_time : 0;
     case SET_OFF_CHARGE: return d->extra.off_charge <= BATTERY_COUNT ? d->extra.off_charge : 0;
     case SET_OFF_CURRENT: return d->extra.off_current < COUNT(out_ma) ? d->extra.off_current : 0;
+    case SET_FUSE: return d->out_set.fuse;
+    case SET_RAMP: return d->out_set.ramp;
     case SET_RUN_ON: return d->policy.key_on;
     case SET_PC_ON: return d->policy.usb_on;
     default: return d->policy.usb_off;
@@ -137,6 +140,8 @@ static void setting_set(device_t *d, int item, int k, bool preview)
         *(item == SET_OFF_TIME ? &d->extra.off_time : item == SET_OFF_CHARGE ? &d->extra.off_charge : &d->extra.off_current) = (uint8_t)k;
         if (off_limits(d)) device_auto_restart(d);          /* count from zero again, only if the limit differs */
         break;
+    case SET_FUSE: if (!preview) { d->out_set.fuse = (uint8_t)k; d->cc_ms = 0; } break;
+    case SET_RAMP: if (!preview) d->out_set.ramp = (uint8_t)k; break;
     case SET_RUN_ON: d->policy.key_on = k; break;
     case SET_PC_ON: d->policy.usb_on = k; break;
     default: d->policy.usb_off = k; break;
@@ -167,6 +172,11 @@ void setting_text(int item, int k, out_t *o)
         out_u32(o, out_min[k] / 60u); if (out_min[k] % 60u) out_str(o, ".5"); out_str(o, " h"); break;
     case SET_OFF_CHARGE: if (!k) { out_str(o, "Never"); break; } if (battery_mah[k - 1] < 10000) { out_u32(o, battery_mah[k - 1]); out_str(o, " mAh"); } else { out_u32(o, battery_mah[k - 1] / 1000u); out_str(o, " Ah"); } break;
     case SET_OFF_CURRENT: if (!k) { out_str(o, "Never"); break; } if (out_ma[k] < 1000) { out_u32(o, out_ma[k]); out_str(o, " mA"); } else { out_u32(o, out_ma[k] / 1000u); out_str(o, " A"); } break;
+    case SET_FUSE: case SET_RAMP: {
+        const uint32_t ms = item == SET_FUSE ? fuse_ms[k] : ramp_ms[k];
+        if (!ms) { out_str(o, "Off"); break; }
+        out_float(o, (float)ms / 1000.0f, ms % 1000u ? 1 : 0); out_str(o, " s"); break;
+    }
     default: out_str(o, k ? "On" : "Off"); break;
     }
 }
@@ -367,6 +377,7 @@ static void off_told(app_t *a, bool reached)
     out_t o;
     out_init(&o, a->off_text, sizeof a->off_text);
     if (reached && d->off_reason == AUTO_LINK) out_str(&o, "PC link lost: output off");
+    else if (reached && d->off_reason == AUTO_FUSE) out_str(&o, "Fuse: current limit reached");
     else {
         const bool on[3] = { d->off_limit.ms != 0, d->off_limit.ah > 0.0f, d->off_limit.amps > 0.0f };
         bool any = false;
@@ -394,8 +405,7 @@ static void run_on(app_t *a)
     if (!d->policy.key_on) { refuse(a, "RUN key may not turn output on"); return; }
     if (!d->has_cal || !d->has_limits) { refuse(a, "No calibration: output disabled"); return; }
     device_ovp_follow(d);
-    device_apply(d);
-    if (!hw_output_on()) { refuse(a, "Output did not start"); return; }
+    if (!device_on(d)) { refuse(a, "Output did not start"); return; }
 }
 
 /* The output cannot go higher than about 0.1 V below the input. The state changes after 1 s, with hysteresis. */
@@ -540,7 +550,7 @@ static void key_short(app_t *a, int k)
         else if (k == K_SWAP) open_row(a);
         break;
     case SCR_CHOICE:
-        if (k == K_HOME) { if (item != SET_PD && item != SET_CAL && !(item >= SET_OFF_TIME && item <= SET_OFF_CURRENT)) setting_set(d, item, a->option_old, false); go(a, SCR_LIST); }
+        if (k == K_HOME) { if (item != SET_PD && item != SET_CAL && !(item >= SET_OFF_TIME && item <= SET_RAMP)) setting_set(d, item, a->option_old, false); go(a, SCR_LIST); }
         else if (k == K_SWAP && item == SET_CAL) { a->cal_kind = a->option; d->job.state = CALJ_IDLE; go(a, SCR_CAL); }
 #if HAS_RANGES
         else if (k == K_SWAP && item == SET_ZERO) zero_choice(a);

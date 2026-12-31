@@ -10,7 +10,7 @@
 #include "scpi.h"
 #include "range.h"
 
-#define FW_VERSION "0.4.2"
+#define FW_VERSION "0.5.0"
 #define BRIGHTNESS_MAX 14
 
 typedef struct { uint8_t fault; bool temp_ok; float v, i, vin, temp, limit; } trip_t;  /* fault_t, the values measured at that moment and the limit in force */
@@ -68,6 +68,9 @@ typedef struct {
     caljob_t job;                           /* multimeter calibration; while it runs, it supplies the setpoint instead of sp */
     int8_t job_level;
     charge_set_t charge_set;
+    out_set_t out_set;
+    uint32_t cc_ms;                         /* how long the output has been at the current limit */
+    uint32_t now, ramp_from; bool ramping;  /* now: time of the last device_poll; soft start: the voltage goes up from 0 since ramp_from */
     charge_t charge;                        /* while it runs, it supplies the setpoint and OVP, OCP instead of sp and limits */
     bool stream;                            /* a DATA line after every measurement */
     bool shot_request;                      /* send a screenshot after the reply */
@@ -80,12 +83,16 @@ bool device_zero_start(device_t *d, uint32_t now);      /* needs the output on a
 void device_zero_clear(device_t *d);                    /* back to the factory zero */
 void hw_range_floor(range_t r);             /* finest range allowed */
 #endif
-typedef enum { AUTO_NONE, AUTO_TIME, AUTO_CHARGE, AUTO_CURRENT, AUTO_LINK } auto_off_t;      /* LINK: the PC went silent */
+typedef enum { AUTO_NONE, AUTO_TIME, AUTO_CHARGE, AUTO_CURRENT, AUTO_LINK, AUTO_FUSE } auto_off_t;   /* LINK: the PC went silent; FUSE: the load stayed at the current limit */
 /* Why the output is off. The first values match auto_off_t; WHY_FAULT + fault_t is a protection trip */
-enum { WHY_NONE, WHY_KEY = AUTO_LINK + 1, WHY_PC, WHY_CAL, WHY_CHARGE, WHY_FAULT };
+enum { WHY_NONE, WHY_KEY = AUTO_FUSE + 1, WHY_PC, WHY_CAL, WHY_CHARGE, WHY_FAULT };
 #define AUTO_ARM 10                         /* 1 s: charging the capacitors does not count as a load */
 #define AUTO_LOW_MS 10000u                  /* the current must stay below the limit for this long */
 void device_off(device_t *d, uint8_t why);  /* switch off and remember the reason, if the output was on */
+#define FUSE_COUNT 5
+#define RAMP_COUNT 5
+extern const uint16_t fuse_ms[FUSE_COUNT], ramp_ms[RAMP_COUNT];     /* the index is what gets stored: add new options only at the end */
+bool device_on(device_t *d);                /* the usual turn-on, with soft start; false: refused by the power stage */
 scpi_error_t device_output(device_t *d, bool on);       /* the PC switches the output, by either protocol */
 void device_auto_restart(device_t *d);      /* start counting again */
 void device_stats_reset(device_t *d);       /* counters, time, min and max */

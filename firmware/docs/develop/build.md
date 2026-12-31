@@ -225,7 +225,7 @@ port, with a resistor as the load. The Python library and the MCP server work wi
    ```
 
    ```text
-   dps150c,DPS-150P,<serial>,0.4.2
+   dps150c,DPS-150P,<serial>,0.5.0
    (5.0, 0.1)
    {'volts': 5.0, 'amps': 0.05, 'vin': 20.0, 'temp': 25.0}
    PC

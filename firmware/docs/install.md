@@ -59,7 +59,7 @@ The short way: [getting-started.md](getting-started.md).
 5. Check the version: press **Home**, then **<**. The **About** page shows `Model` `DPS-150P`, `Firmware` with the
    version, and `Calibration` `Factory` (`User` if you have made a calibration of your own).
 
-<img src="../images/150p-about.png" width="320" alt="About page of the DPS-150P: Model DPS-150P, Firmware 0.4.2, a made-up serial number, Calibration Factory, Input 20.0 V, Temperature 25.0 °C">
+<img src="../images/150p-about.png" width="320" alt="About page of the DPS-150P: Model DPS-150P, Firmware 0.5.0, a made-up serial number, Calibration Factory, Input 20.0 V, Temperature 25.0 °C">
 
 *The About page after the install. The serial number in the picture is made up.*
 *Screens are drawn by the firmware's own code on a PC.*

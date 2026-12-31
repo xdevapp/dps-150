@@ -1,6 +1,6 @@
 # How do I calibrate the device against a multimeter, and how do I go back?
 
-For anyone who has a DPS-150 or DPS-150P with this firmware (0.4.2) and a good multimeter. The device leads you
+For anyone who has a DPS-150 or DPS-150P with this firmware (0.5.0) and a good multimeter. The device leads you
 through a list of points on its screen: at each point you enter what the meter shows. No PC is involved. This page
 also shows how to return to the factory calibration.
 

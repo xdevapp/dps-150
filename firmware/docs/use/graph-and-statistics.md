@@ -1,6 +1,6 @@
 # How do I see the graph, the counters and the statistics?
 
-For anyone who uses a DPS-150 or DPS-150P with this firmware (0.4.2). This page covers the graph of voltage and
+For anyone who uses a DPS-150 or DPS-150P with this firmware (0.5.0). This page covers the graph of voltage and
 current over the last 8 minutes, the counters of charge and energy, and the statistics screen with the battery life
 estimate.
 
@@ -221,6 +221,9 @@ The chosen capacity is stored (it is written to flash when the output is off).
 
 The estimate is simple: it takes the whole capacity and the average current so far. It leaves out the self-discharge
 of the battery, the fall of its voltage and the cut-off voltage of the device.
+
+The title line shows the resistance of the load, voltage divided by current, while the output is on and the current is
+at least 5 units of its last digit (5 mA on the DPS-150).
 
 From a PC: `MEAS:STAT?` gives minimum, average and maximum current, charge, energy and time; see
 [../pc/scpi.md](../pc/scpi.md).

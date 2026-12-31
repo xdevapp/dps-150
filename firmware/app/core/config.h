@@ -58,6 +58,12 @@ typedef struct { float zero_ua, zero_ma; uint8_t battery, off_time, off_charge, 
 #define CHARGE_SET_LEN 12u
 typedef struct { uint8_t type, rate, battery, cells; } charge_set_t;    /* charge_type_t; index of the rate; index into battery_mah in ui/app.c; NiMH cells */
 #define CHARGE_SET_DEFAULT (charge_set_t){ .battery = 7, .cells = 1 }
+/* Behaviour of the output; one more block of its own. "DPSO", data, CRC-32. Zeros: off */
+#define OUT_SET_OFFSET (CHARGE_SET_OFFSET + CHARGE_SET_LEN)
+#define OUT_SET_LEN 12u
+typedef struct { uint8_t fuse, ramp, spare[2]; } out_set_t;             /* indexes into fuse_ms and ramp_ms in device.c */
+void out_set_store(const out_set_t *s, uint8_t out[OUT_SET_LEN]);
+bool out_set_load(const uint8_t *b, out_set_t *s);
 void charge_set_store(const charge_set_t *s, uint8_t out[CHARGE_SET_LEN]);
 bool charge_set_load(const uint8_t *b, charge_set_t *s);
 void extra_store(const extra_t *e, uint8_t out[EXTRA_LEN]);

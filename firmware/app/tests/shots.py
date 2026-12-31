@@ -31,6 +31,7 @@ SHOTS = {
     '150p-auto-menu': 'p150_auto_menu', '150p-auto-choice': 'p150_auto_choice',
     '150-auto-time': 'auto_time', '150-auto-charge': 'auto_charge', '150-auto-current': 'auto_current', '150-auto-all': 'auto_all',
     '150-link-lost': 'link_lost',
+    '150-fuse-choice': 'f01_fuse_choice', '150-fuse': 'f03_fuse', '150-load': 'f05_load', '150-timer': 'f06_timer',
     # settings
     '150-system': 's06_system', '150-system-2': 's22_system_mid', '150-system-3': 's11_switches',
     '150p-system': 'p150_4', '150p-system-2': 'p150_pd_row',

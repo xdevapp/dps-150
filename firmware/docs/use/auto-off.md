@@ -1,6 +1,6 @@
 # How do I make the output turn off by itself?
 
-For anyone who uses a DPS-150 or DPS-150P with this firmware (0.4.2). The output can turn itself off after a time,
+For anyone who uses a DPS-150 or DPS-150P with this firmware (0.5.0). The output can turn itself off after a time,
 after a charge has been delivered, or when the current falls under a value. A PC can also ask the device to turn the
 output off if the PC goes silent: the link watchdog.
 
@@ -162,6 +162,24 @@ alt="Main screen with the output off and the note PC link lost: output off in th
 <td>The PC went silent and the link watchdog turned the output off.</td>
 </tr>
 </table>
+
+## The fuse
+
+The row **Fuse: off at I limit** on the page **System** turns the output off when the load stays at the current limit
+(`CC`) for the chosen time: 0.2, 0.5, 1 or 3 s. Without it the device keeps feeding the load at that current.
+
+Use it for the first power-up of a board: set a current a little above what the board needs. If there is a short, the
+output goes off and the note `Fuse: current limit reached` stays until a key press.
+
+- A shorter touch of the limit is forgiven. Large capacitors charge at the limit: take a longer time, or soft start.
+- The state is read every 0.1 s, so the switch-off comes up to 0.1 s later than the chosen time.
+- It does not act during a battery charge or a calibration.
+
+## Soft start
+
+The row **Soft start** makes the voltage rise evenly from 0 V to the setpoint in 0.5, 1, 2 or 5 s after each turn-on,
+with the key or from a PC. A setpoint changed later acts at once, as before. A battery charge and a calibration start
+without it.
 
 ## Known limits
 

@@ -1,6 +1,6 @@
 # Which commands does the device understand over USB?
 
-This page is for someone who writes a program for the DPS-150 or DPS-150P with this firmware 0.4.2, in any
+This page is for someone who writes a program for the DPS-150 or DPS-150P with this firmware 0.5.0, in any
 language. It lists every command, its parameters and units, its reply, the errors it can give, and where the two
 models differ. How to connect and find the port: [README.md](README.md). A ready Python library:
 [python.md](python.md).
@@ -27,7 +27,7 @@ The replies in the examples come from the simulated device ([python.md](python.m
 
 ```text
 -> *IDN?
-<- dps150c,DPS-150,513000000000000000000001,0.4.2
+<- dps150c,DPS-150,513000000000000000000001,0.5.0
 -> VOLT 5; VOLT?; CURR 0.5; CURR?
 <- 5.000;0.500
 -> VOLT 31
@@ -110,7 +110,7 @@ kept.
 
 | Command | Reply | Model | Notes |
 |---|---|---|---|
-| `*IDN?` | `dps150c,<model>,<serial>,<version>` | both | model is `DPS-150` or `DPS-150P`; serial is 24 hex digits; version is `0.4.2` |
+| `*IDN?` | `dps150c,<model>,<serial>,<version>` | both | model is `DPS-150` or `DPS-150P`; serial is 24 hex digits; version is `0.5.0` |
 | `*RST` | none | both | turns the output off and changes nothing else. -203 if **PC may turn output off** is off |
 
 Other `*` commands give -113.
@@ -172,6 +172,7 @@ time limit ([auto off](#auto-off)).
 | `CHARGE` | auto off: the charge limit was reached | both |
 | `CURRENT` | auto off: the current stayed below the limit | both |
 | `LINK` | the link watchdog: the PC went silent | both |
+| `FUSE` | the fuse: the load stayed at the current limit, see [auto-off.md](../use/auto-off.md#the-fuse) | both |
 | `CAL` | the calibration on the screen ended or was stopped | both |
 | `OVP` | output voltage above the OVP limit | both |
 | `OCP` | output current above the OCP limit | both |

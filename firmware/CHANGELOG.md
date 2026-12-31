@@ -3,6 +3,14 @@
 For someone who takes a prebuilt file or updates. Each entry lists what the firmware of that version does. The files
 are in [release/](release/README.md).
 
+## 0.5.0
+
+- Fuse: the output goes off when the load stays at the current limit for 0.2 to 3 s. Off by default.
+- Soft start: the voltage rises from 0 V in 0.5 to 5 s. Off by default.
+- The statistics show the resistance of the load. With a timer set, the main screen shows the time that is left.
+- Compared with 0.4.2 also: charging of batteries, the factory USB protocol, OVP that follows the voltage, status-colour
+  screens, screen sleep with the output on.
+
 ## 0.4.2
 
 Firmware for the DPS-150 (`DPS-150.bin`) and the DPS-150P (`DPS-150P.bin`), the Python library `pc/dps.py` and the MCP

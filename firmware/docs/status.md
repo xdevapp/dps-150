@@ -1,7 +1,7 @@
 # What does the firmware do on each model?
 
 For anyone who wants to know what they get before they install it. This page has the table of functions of firmware
-0.4.2 for the DPS-150 and the DPS-150P, a list of what is not there, and measured values with the conditions of each
+0.5.0 for the DPS-150 and the DPS-150P, a list of what is not there, and measured values with the conditions of each
 measurement.
 
 ## Functions
@@ -27,6 +27,8 @@ measurement.
 | Auto off after a time: 1 min to 24 h | yes | yes | [auto off](use/auto-off.md) |
 | Auto off at a charge: 40 mAh to 50 Ah | yes | yes | [auto off](use/auto-off.md) |
 | Auto off below a current | 5 mA to 1 A | 1 mA to 1 A | [auto off](use/auto-off.md) |
+| Fuse: off when the load stays at the current limit | yes | yes | [the fuse](use/auto-off.md#the-fuse) |
+| Soft start: 0.5 to 5 s | yes | yes | [soft start](use/auto-off.md#soft-start) |
 | Current ranges µA, mA and A, switched automatically | not there: one range | yes | [current ranges](use/current-ranges.md) |
 | Current range `A only`; current zero `Measured` | not there | yes | [current ranges](use/current-ranges.md) |
 | Calibration on the screen with a multimeter: voltage and current | yes | yes, also the mA and µA ranges | [calibration](use/calibration.md) |

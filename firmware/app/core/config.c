@@ -181,19 +181,24 @@ bool extra_load(const uint8_t *b, extra_t *e)
     return true;
 }
 
-_Static_assert(sizeof(charge_set_t) == 4 && CHARGE_SET_OFFSET + CHARGE_SET_LEN <= JOURNAL_OFFSET, "charge block");
-void charge_set_store(const charge_set_t *s, uint8_t out[CHARGE_SET_LEN])
+_Static_assert(sizeof(charge_set_t) == 4 && sizeof(out_set_t) == 4 && CHARGE_SET_LEN == 12 && OUT_SET_LEN == 12 && OUT_SET_OFFSET + OUT_SET_LEN <= JOURNAL_OFFSET, "small blocks");
+/* tag, 4 bytes of data, CRC-32 */
+static void small_store(const char *tag, const void *s, uint8_t out[12])
 {
     uint8_t *p = out;
-    put(&p, "DPSB", 4); put(&p, s, sizeof *s); put32(&p, crc32(out, CHARGE_SET_LEN - 4u));
+    put(&p, tag, 4); put(&p, s, 4); put32(&p, crc32(out, 8));
 }
-bool charge_set_load(const uint8_t *b, charge_set_t *s)
+static bool small_load(const char *tag, const uint8_t *b, void *s)
 {
-    const uint8_t *p = b + CHARGE_SET_LEN - 4u;
-    if (memcmp(b, "DPSB", 4) || get32(&p) != crc32(b, CHARGE_SET_LEN - 4u)) return false;
-    memcpy(s, b + 4, sizeof *s);
+    const uint8_t *p = b + 8;
+    if (memcmp(b, tag, 4) || get32(&p) != crc32(b, 8)) return false;
+    memcpy(s, b + 4, 4);
     return true;
 }
+void charge_set_store(const charge_set_t *s, uint8_t out[CHARGE_SET_LEN]) { small_store("DPSB", s, out); }
+bool charge_set_load(const uint8_t *b, charge_set_t *s) { return small_load("DPSB", b, s); }
+void out_set_store(const out_set_t *s, uint8_t out[OUT_SET_LEN]) { small_store("DPSO", s, out); }
+bool out_set_load(const uint8_t *b, out_set_t *s) { return small_load("DPSO", b, s); }
 
 #define JOURNAL_TAG 0x5053u
 

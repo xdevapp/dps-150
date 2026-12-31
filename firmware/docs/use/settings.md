@@ -1,6 +1,6 @@
 # What is in the menu, and what does each setting do?
 
-For anyone who uses a DPS-150 or DPS-150P with this firmware (0.4.2). This page goes through the menu: how to move
+For anyone who uses a DPS-150 or DPS-150P with this firmware (0.5.0). This page goes through the menu: how to move
 in it, every row of the **System** page, the **About** page and the **Board check** screen.
 
 Screens are drawn by the firmware's own code on a PC.
@@ -99,6 +99,8 @@ All rows, in the order of the screen:
 | **Output off after** | `Never`, 1 min to 24 h | `Never` | see [auto-off.md](auto-off.md) |
 | **Output off at** | `Never`, 40 mAh to 50 Ah | `Never` | see [auto-off.md](auto-off.md) |
 | **Output off below** | `Never`; DPS-150: 5 mA to 1 A; DPS-150P: 1 mA to 1 A | `Never` | see [auto-off.md](auto-off.md) |
+| **Fuse: off at I limit** | `Off`, 0.2, 0.5, 1, 3 s | `Off` | see [auto-off.md](auto-off.md#the-fuse) |
+| **Soft start** | `Off`, 0.5, 1, 2, 5 s | `Off` | see [auto-off.md](auto-off.md#soft-start) |
 | **Current range** (DPS-150P only) | `Auto`, `A only` | `Auto` | see [current-ranges.md](current-ranges.md) |
 | **Current zero** (DPS-150P only) | `Factory`, `Measured` | `Factory` | see [current-ranges.md](current-ranges.md#current-zero) |
 | **RUN key turns output on** | `On`, `Off` | `On` | see [switches](#who-may-turn-the-output-on-and-off) |
@@ -217,7 +219,7 @@ The page only shows values; the knob does nothing here.
 | Row | Meaning |
 |---|---|
 | **Model** | `DPS-150` or `DPS-150P`: the model this firmware file is built for |
-| **Firmware** | the version of this firmware, `0.4.2` |
+| **Firmware** | the version of this firmware, `0.5.0` |
 | **Serial** | 24 hexadecimal digits: the identity number of the microcontroller. `*IDN?` gives the same number to a PC |
 | **Calibration** | `Factory`: the factory calibration is in use. `User`: a calibration of your own is in use, in whole or in part. `None`: no valid calibration was found and the output is disabled |
 | **Input** | the input voltage, in 0.1 V steps |
@@ -226,10 +228,10 @@ The page only shows values; the knob does nothing here.
 <table>
 <tr>
 <td><img src="../../images/150-about.png" width="320"
-alt="About page of the DPS-150: Model DPS-150, Firmware 0.4.2, a made-up serial number, Calibration Factory, Input
+alt="About page of the DPS-150: Model DPS-150, Firmware 0.5.0, a made-up serial number, Calibration Factory, Input
 20.0 V, Temperature 25.0 °C; key labels Back, arrows, Check"></td>
 <td><img src="../../images/150p-about.png" width="320"
-alt="About page of the DPS-150P: Model DPS-150P, Firmware 0.4.2, a made-up serial number, Calibration Factory, Input
+alt="About page of the DPS-150P: Model DPS-150P, Firmware 0.5.0, a made-up serial number, Calibration Factory, Input
 20.0 V, Temperature 25.0 °C"></td>
 </tr>
 <tr>

@@ -1,6 +1,6 @@
 # What turns the output off to protect the load, and how do I set it?
 
-For anyone who uses a DPS-150 or DPS-150P with this firmware (0.4.2). This page lists the five limits, shows how to
+For anyone who uses a DPS-150 or DPS-150P with this firmware (0.5.0). This page lists the five limits, shows how to
 change them, explains the fault screen and tells what else can turn the output off.
 
 Screens are drawn by the firmware's own code on a PC.
@@ -262,6 +262,7 @@ cause with `OUTP:REAS?`.
 | **RUN** pressed | nothing | `KEY` |
 | command from the PC | nothing | `PC` |
 | auto off: time, charge, current | `Auto off: …`, see [auto-off.md](auto-off.md) | `TIME`, `CHARGE`, `CURRENT` |
+| the load stayed at the current limit, see [the fuse](auto-off.md#the-fuse) | `Fuse: current limit reached` | `FUSE` |
 | the PC went silent | `PC link lost: output off` | `LINK` |
 | a calibration ended or stopped | the calibration screen | `CAL` |
 | a limit tripped | fault box | `OVP`, `OCP`, `OPP`, `OTP`, `LVP` |
