@@ -4,9 +4,10 @@
 
 enum { HOST = 0xF1, DEV = 0xF0, GET = 0xA1, BAUD = 0xB0, SET = 0xB1, SESSION = 0xC1 };
 enum { R_VIN = 0xC0, R_VSET, R_ISET, R_MEAS, R_TEMP, R_PRESET, R_OVP = 0xD1, R_LVP = 0xD5, R_BRIGHT, R_VOLUME, R_METER, R_AH, R_WH, R_OUTPUT,
-       R_FAULT, R_MODE, R_MODEL, R_HW, R_FW, R_VMAX = 0xE2, R_IMAX, R_ALL = 0xFF };
+       R_FAULT, R_MODE, R_MODEL, R_HW, R_FW, R_VMAX = 0xE2, R_IMAX, R_OWN = 0xE8, R_CELL, R_PROG, R_RUN, R_ALL = 0xFF };
 #define DUMP 139
-#define PAYLOAD_MAX 16                      /* the longest request is 4 bytes of data */
+#define PAYLOAD_MAX 16                      /* the longest request of the factory protocol is 4 bytes of data */
+#define START_DENIED 6                      /* after the values of program_start_t: PC may turn output on is off */
 #define I_MAX 5.1f
 
 static uint8_t *f32(uint8_t *p, float v) { if (isnan(v)) v = 0.0f; memcpy(p, &v, 4); return p + 4; }
@@ -39,6 +40,53 @@ static void dump(const fnirsi_t *f, const device_t *d)
     frame(f, R_ALL, b, DUMP, true);
 }
 
+/* Registers of this firmware. Integers are little-endian, as in memory here */
+_Static_assert(sizeof(prog_set_t) == 44 && sizeof(cell_lim_t) == 4, "layout of the registers");
+/* running, output on in this step, step, steps; round, rounds (0: endless); ms left in the step; why the output is off; result of the last start */
+static void run_state(const device_t *d, uint8_t start, uint8_t b[RUN_LEN])
+{
+    const prog_t *p = &d->prog;
+    const uint16_t round[2] = { p->round, p->rounds };
+    const uint32_t left = p->run && (int32_t)(p->due - d->now) > 0 ? p->due - d->now : 0;
+    b[0] = p->run; b[1] = p->run && p->live; b[2] = p->at; b[3] = p->n;
+    memcpy(b + 4, round, 4); memcpy(b + 8, &left, 4);
+    b[12] = hw_output_is_on() ? 0 : d->why; b[13] = start;
+}
+static void own(const fnirsi_t *f, const device_t *d)
+{
+    uint8_t b[4 + sizeof d->cell_lim + sizeof d->prog_set + RUN_LEN], *p = b;
+    const uint16_t out[2] = { fuse_ms[d->out_set.fuse], ramp_ms[d->out_set.ramp] };
+    memcpy(p, out, 4); p += 4;
+    memcpy(p, d->cell_lim, sizeof d->cell_lim); p += sizeof d->cell_lim;
+    memcpy(p, &d->prog_set, sizeof d->prog_set); p += sizeof d->prog_set;
+    run_state(d, 0, p);
+    frame(f, R_OWN, b, sizeof b, true);
+}
+static void own_set(const fnirsi_t *f, device_t *d, uint8_t reg, const uint8_t *p, uint8_t n)
+{
+    uint16_t v[2];
+    if (reg == R_OWN && n == 4) {                                   /* fuse and soft start, ms: only the values of the menu */
+        memcpy(v, p, 4);
+        for (uint8_t k = 0; k < FUSE_COUNT; k++) if (fuse_ms[k] == v[0] && k != d->out_set.fuse) { d->out_set.fuse = k; d->cc_ms = 0; d->save_pending = true; }
+        for (uint8_t k = 0; k < RAMP_COUNT; k++) if (ramp_ms[k] == v[1] && k != d->out_set.ramp) { d->out_set.ramp = k; d->save_pending = true; }
+    } else if (reg == R_CELL && n == 5 && p[0] < N_PRESETS) {       /* limits of a cell */
+        memcpy(v, p + 1, 4);
+        if (v[0] > V_MAX_MV / 10u || v[1] > I_MAX_MA) return;
+        d->cell_lim[p[0]] = (cell_lim_t){ v[0], v[1] }; d->save_pending = true;
+    } else if (reg == R_CELL && n == 1 && p[0] < N_PRESETS) {       /* load a cell */
+        if (!device_busy(d)) device_cell_load(d, p[0]);
+    } else if (reg == R_PROG && n == sizeof(prog_set_t)) {
+        prog_set_t s; memcpy(&s, p, sizeof s); memset(s.spare, 0, sizeof s.spare);
+        if (!prog_set_ok(&s) || !memcmp(&s, &d->prog_set, sizeof s)) return;
+        d->prog_set = s; d->save_pending = true;
+    } else if (reg == R_RUN && n == 1) {                            /* start, stop; the answer comes at once */
+        uint8_t b[RUN_LEN], r = 0;
+        if (p[0] != 1) (void)device_output(d, false);
+        else r = d->policy.usb_on ? (uint8_t)device_program_start(d) : START_DENIED;
+        run_state(d, r, b); frame(f, R_RUN, b, RUN_LEN, true);
+    }
+}
+
 static void get(const fnirsi_t *f, const device_t *d, uint8_t reg)
 {
     uint8_t b[12];
@@ -63,6 +111,7 @@ static void get(const fnirsi_t *f, const device_t *d, uint8_t reg)
     case R_FW: frame(f, reg, FW_VERSION, sizeof FW_VERSION - 1, true); break;
     case R_VMAX: one(f, reg, v_max(d), true); break;
     case R_IMAX: one(f, reg, I_MAX, true); break;
+    case R_OWN: own(f, d); break;
     case R_ALL: dump(f, d); break;
     default: break;
     }
@@ -94,6 +143,7 @@ static void set(fnirsi_t *f, device_t *d, uint8_t reg, const uint8_t *p, uint8_t
         }
         return;
     }
+    if (reg >= R_OWN) { own_set(f, d, reg, p, n); return; }
     if (n != 1) return;
     uint8_t v = p[0];
     switch (reg) {
@@ -109,6 +159,7 @@ static void run(fnirsi_t *f, device_t *d, uint32_t now)
 {
     const uint8_t cmd = f->buf[1], reg = f->buf[2], n = f->buf[3], *p = f->buf + 4;
     d->heard = true;
+    if (reg == R_OWN) f->own = true;
     if (cmd == GET) get(f, d, reg);
     else if (cmd == SET) set(f, d, reg, p, n);
     else if (cmd == SESSION && n) {
@@ -127,7 +178,7 @@ bool fnirsi_feed(fnirsi_t *f, device_t *d, uint8_t c, uint32_t now)
     f->buf[f->n++] = c;
     while (f->n) {
         const uint8_t *b = f->buf;
-        bool bad = (f->n > 1 && b[1] != GET && b[1] != SET && b[1] != SESSION && b[1] != BAUD) || (f->n > 3 && b[3] > PAYLOAD_MAX);
+        bool bad = (f->n > 1 && b[1] != GET && b[1] != SET && b[1] != SESSION && b[1] != BAUD) || (f->n > 3 && b[3] > (b[1] == SET && b[2] == R_PROG ? sizeof(prog_set_t) : PAYLOAD_MAX));
         if (!bad) {
             if (f->n < 4 || f->n < b[3] + 5) return true;
             uint8_t sum = 0;
@@ -144,13 +195,19 @@ bool fnirsi_feed(fnirsi_t *f, device_t *d, uint8_t c, uint32_t now)
 
 void fnirsi_poll(fnirsi_t *f, const device_t *d, bool port, uint32_t now)
 {
-    if (!port) f->session = false;
+    if (!port) f->session = f->own = false;
     if (!f->session) return;
     uint8_t on = hw_output_is_on(), fault = fault_code(), cv = !d->cc;
     if (on != f->on) byte(f, R_OUTPUT, f->on = on, true);
     if (fault != f->fault) byte(f, R_FAULT, f->fault = fault, true);
     if (cv != f->cv) byte(f, R_MODE, f->cv = cv, true);
-    if (now - f->tick < 500u) return;
+    const bool due = now - f->tick >= 500u;
+    if (f->own) {                                                   /* at every step, and with the readings while it runs */
+        uint8_t r[RUN_LEN]; run_state(d, 0, r);
+        const bool news = memcmp(r, f->run, 8) || r[12] != f->run[12];
+        if (news || (due && d->prog.run)) { memcpy(f->run, r, RUN_LEN); frame(f, R_RUN, r, RUN_LEN, news); }
+    }
+    if (!due) return;
     f->tick = now;
     uint8_t b[12];
     one(f, R_VIN, d->v_in, false);

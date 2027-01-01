@@ -258,6 +258,9 @@ enum Keychain {
         case "link_lost": L("Мост потерял связь с прибором") + "\n" + e.msg
         case "charge_aborted": L("Заряд прерван") + "\n" + e.msg
         case "charge_stopped": L("Заряд остановлен")
+        case "fuse": L("Сработал предохранитель прибора: выход выключен")
+        case "steps_done": L("Программа выполнена")
+        case "steps_aborted": L("Программа прервана") + "\n" + e.msg
         default: e.msg
         }
     }
@@ -268,7 +271,10 @@ enum Keychain {
         case "offline": L("Нет связи с мостом")
         case "not_connected": L("Мост не подключён к прибору")
         case "limit": L("Выше мягкого лимита или пределов прибора")
-        case "program_running": L("Идёт заряд — ручное управление заблокировано")
+        case "program_running": L("Идёт заряд или программа — ручное управление заблокировано")
+        case "output_on": L("Сначала выключите выход")
+        case "fuse_on": L("Включён предохранитель прибора: он прервёт заряд. Выключите его в настройках")
+        case "unsupported", "unknown_op": L("Мост или прошивка прибора этого не умеют: обновите их")
         default: a.msg ?? a.err ?? L("Команда не выполнена")
         }
     }

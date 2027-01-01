@@ -123,7 +123,7 @@ static void fsend(const uint8_t *p, uint32_t n, bool must) { (void)must; CHECK(f
 static fnirsi_t fr;
 static void fput(uint8_t cmd, uint8_t reg, const void *data, uint8_t n)
 {
-    uint8_t b[40] = { 0xF1, cmd, reg, n }, sum = (uint8_t)(reg + n); memcpy(b + 4, data, n);
+    uint8_t b[64] = { 0xF1, cmd, reg, n }, sum = (uint8_t)(reg + n); memcpy(b + 4, data, n);
     for (int i = 0; i < n; i++) sum = (uint8_t)(sum + b[4 + i]);
     b[4 + n] = sum; fout_n = 0;
     for (int i = 0; i < n + 5; i++) CHECK(fnirsi_feed(&fr, &d, b[i], 0), "byte %d of a frame", i);
@@ -153,12 +153,25 @@ static void t_fnirsi(const uint8_t *page)
     fput(0xC1, 0, &one1, 1); fnirsi_poll(&fr, &d, true, 0); CHECK(fout_n == 18, "state at once"); fout_n = 0; fnirsi_poll(&fr, &d, true, 499); CHECK(!fout_n, "nothing in between"); fnirsi_poll(&fr, &d, true, 500); CHECK(fout_n == 9 * 4 + 17, "readings %u", fout_n);
     pw_trip.fault = FAULT_HANG; fout_n = 0; fnirsi_poll(&fr, &d, true, 510); CHECK(fout_n == 6 && fout[2] == 0xDC && fout[4] == 6, "fault"); pw_trip.fault = 0;
     fnirsi_poll(&fr, &d, false, 520); CHECK(!fr.session, "closing the port ends the session");
+    /* registers of this firmware */
+    fput(0xC1, 0, &one1, 1); fnirsi_poll(&fr, &d, true, 1000); fput(0xA1, 0xE8, &z, 1); CHECK(fout_n == 91 && fout[2] == 0xE8 && fout[3] == 86, "own block of %u bytes", fout_n);
+    uint16_t o2[2] = { 500, 2000 }; d.save_pending = false; fput(0xB1, 0xE8, o2, 4); CHECK(d.out_set.fuse == 2 && d.out_set.ramp == 3 && d.save_pending, "fuse and soft start"); fput(0xA1, 0xE8, &z, 1); CHECK(!memcmp(fout + 4, o2, 4), "read back");
+    o2[0] = 501; o2[1] = 0; fput(0xB1, 0xE8, o2, 4); CHECK(d.out_set.fuse == 2 && d.out_set.ramp == 0, "only values of the menu"); o2[0] = 0; fput(0xB1, 0xE8, o2, 4); CHECK(!d.out_set.fuse, "fuse off");
+    uint8_t c5[5] = { 2, 1400 & 0xFF, 1400 >> 8, 1500 & 0xFF, 1500 >> 8 }; fput(0xB1, 0xE9, c5, 5); CHECK(d.cell_lim[2].ovp == 1400 && d.cell_lim[2].ocp == 1500, "limits of a cell"); c5[0] = 6; fput(0xB1, 0xE9, c5, 5); c5[0] = 2; c5[2] = 0xFF; fput(0xB1, 0xE9, c5, 5); CHECK(d.cell_lim[2].ovp == 1400, "out of range");
+    d.presets[2] = (setpoints_t){ 9000, 1000 }; uint8_t k2 = 2; fput(0xB1, 0xE9, &k2, 1); CHECK(d.sp.v_mv == 9000 && limit_units(LIM_OVP, &d.limits) == 1400 && limit_units(LIM_OCP, &d.limits) == 1500, "cell loaded with its limits"); k2 = 6; fput(0xB1, 0xE9, &k2, 1);
+    prog_set_t ps = { .repeat = 2, .count = 3, .on_ds = 5, .off_ds = 5, .step = { { 500, 20 }, { 0, 10 } } }, bad = ps; bad.step[7].cv = 3001; fput(0xB1, 0xEA, &ps, 44); CHECK(!memcmp(&ps, &d.prog_set, 44), "program"); fput(0xB1, 0xEA, &bad, 44); fput(0xB1, 0xEA, &bad, 16); CHECK(!memcmp(&ps, &d.prog_set, 44), "a bad program is ignored");
+    d.policy.usb_on = false; fput(0xB1, 0xEB, &one1, 1); CHECK(fout_n == 19 && fout[2] == 0xEB && !fout[4] && fout[4 + 13] == 6 && !pw_on, "not allowed"); d.policy.usb_on = true;
+    fput(0xB1, 0xEB, &one1, 1); CHECK(pw_on && d.prog.run && fout[4] && fout[5] && !fout[6] && fout[7] == 2 && !fout[4 + 13], "started"); fput(0xB1, 0xEB, &one1, 1); CHECK(fout[4] && fout[4 + 13] == PROGRAM_BUSY, "already running");
+    fput(0xB1, 0xE9, (uint8_t[]){ 0 }, 1); CHECK(d.sp.v_mv == 9000, "no cell is loaded while it runs");
+    fput(0xB1, 0xEB, &z, 1); CHECK(!pw_on && !fout[4] && fout[4 + 12] == WHY_PC, "stopped");
+    fnirsi_poll(&fr, &d, true, 1100); fout_n = 0; fnirsi_poll(&fr, &d, true, 1110); CHECK(!fout_n, "no news"); fnirsi_poll(&fr, &d, false, 1120); CHECK(!fr.own, "the next program starts without it");
+    memset(d.cell_lim, 0, sizeof d.cell_lim); d.prog_set = PROG_SET_DEFAULT;
     /* text and frames on one port */
     for (const char *s = "*IDN?\n"; *s; s++) CHECK(!fnirsi_feed(&fr, &d, (uint8_t)*s, 1000), "text");
     fnirsi_feed(&fr, &d, 0xF1, 1000); fnirsi_feed(&fr, &d, 0xA1, 1000); CHECK(!fnirsi_feed(&fr, &d, 'V', 1300), "half a frame does not swallow the text after it");
     static const uint8_t junk[] = { 0xF1, 0xB1, 0xF1, 0xA1, 0xFF, 1, 0, 0 }; fout_n = 0; for (size_t i = 0; i < sizeof junk; i++) fnirsi_feed(&fr, &d, junk[i], 2000); CHECK(fout_n == 144, "a frame after a broken one");
-    for (int i = 0; i < 300000; i++) { static const uint8_t w[] = { 0xF1, 0xA1, 0xB1, 0xC1, 0xC2, 0xD1, 0xDB, 0xFF, 0, 1, 4 }; fout_n = 0; fnirsi_feed(&fr, &d, rnd() % 4 ? w[rnd() % 11] : (uint8_t)rnd(), 3000); CHECK(d.sp.v_mv <= V_MAX_MV && d.sp.i_ma <= I_MAX_MA && fr.n < sizeof fr.buf, "garbage"); }
-    pw_on = false; pw_trip.fault = 0;
+    for (int i = 0; i < 300000; i++) { static const uint8_t w[] = { 0xF1, 0xA1, 0xB1, 0xC1, 0xC2, 0xD1, 0xDB, 0xFF, 0, 1, 4, 0xE8, 0xE9, 0xEA, 0xEB, 44 }; fout_n = 0; fnirsi_feed(&fr, &d, rnd() % 4 ? w[rnd() % 16] : (uint8_t)rnd(), 3000); CHECK(d.sp.v_mv <= V_MAX_MV && d.sp.i_ma <= I_MAX_MA && fr.n < sizeof fr.buf, "garbage"); }
+    device_off(&d, WHY_KEY); pw_trip.fault = 0;
 }
 
 /* Charging: a battery whose EMF follows its charge, one measurement every 0.1 s */
@@ -417,13 +430,16 @@ static void t_program(void)
     TO_PAUSE(); say("*RST", ""); DEAD("*RST in the pause");
     d.prog_set.off_ds = 100; TO_PAUSE(); say("OUTP:WATC 1", ""); idle(1500); DEAD("PC link lost in the pause"); key(K_LEFT); if (app.screen != SCR_MAIN) key(K_HOME); d.prog_set.off_ds = 3;
     TO_PAUSE(); app.asleep = true; step(1u << K_RUN, 0); step(0, 0); DEAD("RUN with the screen asleep");
+    TO_PAUSE(); while (!pw_on) step(0, 0); trip_now(FAULT_OCP); device_poll(&d, now, false); CHECK(!d.prog.run && d.why == WHY_FAULT + FAULT_OCP, "the reason is there at once: %u", d.why); idle(50); CHECK(app.fault, "fault"); DEAD("a protection in a later round"); key(K_SWAP);
     prog_start(); idle(200); trip_now(FAULT_OCP); idle(50); CHECK(app.fault, "fault"); DEAD("a protection"); key(K_SWAP);
     d.out_set.fuse = 1; load = 4; prog_start(); idle(600); DEAD("the fuse"); say("OUTP:REAS?", "FUSE\n"); d.out_set.fuse = 0; load = 24; key(K_LEFT); key(K_HOME);
-    TO_PAUSE(); pw_dead = true; idle(600); pw_dead = false; CHECK(!strcmp(app.note_text, "Program: output did not start"), "%s", app.note_text); DEAD("the output did not start");
+    TO_PAUSE(); pw_dead = true; idle(600); pw_dead = false; CHECK(!strcmp(app.note_text, "Program: output did not start"), "%s", app.note_text); DEAD("the output did not start"); say("OUTP:REAS?", "FAIL\n");
     vin = 10; idle(300); prog_start(); CHECK(!strcmp(app.note_text, "Input voltage is too low"), "%s", app.note_text); DEAD("input too low"); vin = 30; idle(5000);
     d.policy.key_on = false; prog_start(); DEAD("keys may not turn on"); d.policy.key_on = true; idle(2100);
     /* no flash erase while it runs; sleeps through the switching */
     TO_PAUSE(); int e0 = erases; d.save_pending = true; idle(1000); CHECK(erases == e0 && d.save_pending, "no erase while it runs"); charge_plan_t p; charge_plan(CHG_LI_FULL, 0, 1000, 1, &p); CHECK(device_charge_start(&d, &p) == CHARGE_BUSY && !device_cal_start(&d, CALJ_VOLT), "nothing else starts"); step(1u << K_RUN, 0); step(0, 0); idle(100); CHECK(erases == e0 + 1, "saved after it");
+    /* started from the PC with the program screen open, a value being edited */
+    while (app.screen != SCR_MAIN) key(K_HOME); key(K_LEFT); wheel(PRG_ON); key(K_SWAP); CHECK(app.edit, "-"); CHECK(device_program_start(&d) == PROGRAM_OK, "from the PC"); idle(50); CHECK(app.screen == SCR_MAIN && !app.edit && d.prog.run, "the main screen shows it"); step(1u << K_RUN, 0); step(0, 0); DEAD("RUN");
     d.prog_set.count = 0; uint16_t sleep = d.auto_off_min; d.auto_off_min = 1; prog_start(); idle(70000); CHECK(d.prog.run && app.asleep, "endless, the screen sleeps"); st0 = pw_starts; idle(8000); CHECK(pw_starts - st0 >= 9 && app.asleep, "still switching"); step(1u << K_RUN, 0); step(0, 0); DEAD("RUN"); d.auto_off_min = sleep; app.asleep = false;
     /* a loop held up for long: no burst of steps after it */
     prog_start(); idle(100); now += 10000; st0 = pw_starts; idle(300); CHECK(pw_starts - st0 <= 1, "no rushing: %d", pw_starts - st0); device_off(&d, WHY_KEY);

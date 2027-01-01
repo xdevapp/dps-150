@@ -750,6 +750,7 @@ void app_step(app_t *a, const input_t *in)
         if (!device_busy(d)) off_told(a, false);
         a->ground_due = !again && hw_usb_host() && !(d->flags & FLAG_NO_USB_GROUND_NOTICE);
     }
+    if (d->prog.run && a->screen == SCR_PROGRAM) { if (a->edit) edit_end(a, true); go(a, SCR_MAIN); }     /* started from the PC */
     if (d->off_reason) {
         off_told(a, true); a->asleep = false; a->active_at = a->now; { int count; const note_t *t = alarm_tone(d->sound.alarm_tone, &count); if (d->off_reason == AUTO_NO_START) hw_play(t, count, d->sound.alarm); else hw_play(done, 4, d->sound.alarm); }
         d->off_reason = AUTO_NONE;

@@ -53,7 +53,7 @@ can try everything, including a full charge.
 
 ## Features
 
-- **Two modes**, switched in the top bar: *Power supply* and *Charger*.
+- **Three modes**, switched in the top bar: *Power supply*, *Charger* and *Program*.
 - **Readings:** large V / A / W, CC/CV mode, protection state, input voltage,
   temperature, output-on time.
 - **Setpoints:** big V and I fields with ▼▲ buttons (step 0.1, with ⌥ 0.01, hold to
@@ -80,13 +80,16 @@ can try everything, including a full charge.
   - offers to set OVP and OCP slightly above the target voltage and charge current
     as a hardware safeguard; the previous values come back after the charge;
   - macOS notification with sound when done; the Mac does not sleep while charging.
+- **Functions of our own firmware** (DPS-150 with [firmware](firmware/) 0.6.0 or later, not released yet): a program of up to 8 voltages
+  with their times, on-off cycles, a fuse at the current limit, soft start, and OVP/OCP of each preset. The device runs
+  the program itself, so it goes on if the app is closed or the cable is pulled.
 - **Protections:** OVP, OCP, OPP, OTP, LVP — read and write, on the charger screen
   and in Settings (⌘,). When you set a voltage above the OVP threshold by hand, OVP moves up
   with it (1 V above, 30 V at most); it never moves down by itself.
 - **Device** (in Settings): model and versions, output limits, brightness, volume.
 - **Bridge mode** (Settings → Bridge, experimental): the Mac shares the device on the
   local network so that the iPad and iPhone app in `ios/` can show and control it — large readouts,
-  output and emergency STOP, setpoints, presets, plot. Pair by scanning the QR code;
+  output and emergency STOP, setpoints, presets, battery charging, the program of the device, plot. Pair by scanning the QR code;
   unpaired clients can only watch. The app can be paired with several bridges and stays
   connected to all of them: switch in the header, alarms arrive from every one. All automation and safety stops stay on the Mac.
   Soft limits set there cannot be exceeded by any client or by a charge.

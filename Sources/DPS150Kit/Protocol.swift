@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // FNIRSI DPS-150 protocol: building and parsing frames. Reference — docs/PROTOCOL.md.
 //   [HDR][CMD][REG][LEN][DATA x LEN][CHK],  CHK = (REG + LEN + sum(DATA)) & 0xFF
+import DPSBridgeKit
 import Foundation
 
 public let headerRX: UInt8 = 0xF0   // device -> host
@@ -38,6 +39,11 @@ public enum Reg {
     public static let firmwareVersion: UInt8 = 224
     public static let maxVoltage: UInt8 = 226      // f32
     public static let maxCurrent: UInt8 = 227      // f32
+    // Only in the firmware from this repository, see firmware/docs/pc/fnirsi-protocol.md
+    public static let extras: UInt8 = 232          // read: everything below; write: fuse and soft start
+    public static let cell: UInt8 = 233            // write: limits of a cell, or load a cell
+    public static let program: UInt8 = 234         // write
+    public static let run: UInt8 = 235             // write: 1 = start; comes back as ProgramRun
     public static let all: UInt8 = 255
 }
 
@@ -70,6 +76,72 @@ public func frameGet(_ reg: UInt8) -> [UInt8] { buildFrame(Cmd.get, reg) }
 public func frameSession(_ open: Bool) -> [UInt8] { buildFrame(Cmd.session, 0, [open ? 1 : 0]) }
 /// Always 115200: index 5 in [9600, 19200, 38400, 57600, 115200].
 public func frameBaud() -> [UInt8] { buildFrame(Cmd.baud, 0, [5]) }
+
+private func u16Bytes(_ v: Int) -> [UInt8] { [UInt8(v & 0xFF), UInt8(v >> 8 & 0xFF)] }
+private func u16(_ p: [UInt8], _ off: Int) -> Int { Int(p[off]) | Int(p[off + 1]) << 8 }
+
+func extrasPayload(fuse: Int, ramp: Int) -> [UInt8] { u16Bytes(fuse) + u16Bytes(ramp) }
+
+/// n = 1...6
+func cellPayload(_ n: Int, ovp: Double, ocp: Double) -> [UInt8] {
+    [UInt8(n - 1)] + u16Bytes(Int((ovp * 100).rounded())) + u16Bytes(Int((ocp * 1000).rounded()))
+}
+
+/// The caller guarantees p.valid. Times are in 0.1 s, voltages in 0.01 V, a step of no time is not used.
+func programPayload(_ p: StepProgram) -> [UInt8] {
+    func ds(_ s: Double) -> Int { Int((s * 10).rounded()) }
+    var b: [UInt8] = [p.cycles ? 1 : 0, 0, 0, 0]
+    b += [p.times, p.cycleTimes, ds(p.on), ds(p.off)].flatMap(u16Bytes)
+    for k in 0..<StepProgram.maxSteps {
+        b += k < p.steps.count ? u16Bytes(Int((p.steps[k].v * 100).rounded())) + u16Bytes(ds(p.steps[k].s)) : [0, 0, 0, 0]
+    }
+    return b
+}
+
+func parseProgram(_ p: [UInt8], _ off: Int) -> StepProgram {
+    var r = StepProgram()
+    r.cycles = p[off] == 1
+    r.times = u16(p, off + 4)
+    r.cycleTimes = u16(p, off + 6)
+    r.on = Double(u16(p, off + 8)) / 10
+    r.off = Double(u16(p, off + 10)) / 10
+    r.steps = (0..<StepProgram.maxSteps).compactMap {
+        let at = off + 12 + $0 * 4, ds = u16(p, at + 2)
+        return ds == 0 ? nil : .init(v: Double(u16(p, at)) / 100, s: Double(ds) / 10)
+    }
+    return r
+}
+
+/// How the device's own program is doing.
+public struct ProgramRun: Equatable {
+    static let length = 14
+    public var running = false
+    public var live = false            // the output is on in this step
+    public var step = 0                // from 0
+    public var steps = 0
+    public var round = 0               // from 0
+    public var rounds = 0              // 0 — until stopped
+    public var left = 0.0              // seconds to the end of the step
+    public var why: UInt8 = 0          // why the output is off, `Why`; 0 while it is on
+    public var refusal: UInt8 = 0      // only in the answer to a start: why it did not start
+
+    public enum Why {
+        public static let fuse: UInt8 = 5, finished: UInt8 = 6, noStart: UInt8 = 7, key: UInt8 = 8, pc: UInt8 = 9
+    }
+
+    public init() {}
+    init(_ p: [UInt8], _ off: Int = 0) {
+        running = p[off] == 1
+        live = p[off + 1] == 1
+        step = Int(p[off + 2])
+        steps = Int(p[off + 3])
+        round = u16(p, off + 4)
+        rounds = u16(p, off + 6)
+        left = Double(u16(p, off + 8) | u16(p, off + 10) << 16) / 1000
+        why = p[off + 12]
+        refusal = p[off + 13]
+    }
+}
 
 // ---- parsing the stream --------------------------------------------------
 
@@ -144,6 +216,11 @@ public struct DeviceState {
     public var fwVersion: String?
     public var maxVoltage: Double?
     public var maxCurrent: Double?
+    public var extras: DeviceExtras?   // nil — another firmware, or an older one
+    public var run: ProgramRun?
+
+    /// Whether to ask for `Reg.extras`: the factory firmware calls itself "V1.x", ours is a plain "0.6.0".
+    var mayHaveExtras: Bool { fwVersion.map { $0.first?.isNumber == true } ?? false }
     public init() {}
 }
 
@@ -176,6 +253,15 @@ public func apply(_ f: Frame, to s: inout DeviceState) -> UpdateKind? {
     case Reg.all where p.count >= 119:
         applyDump(p, &s)
         return .dump
+    case Reg.extras where p.count >= 72 + ProgramRun.length:
+        var e = DeviceExtras()
+        e.fuse = u16(p, 0)
+        e.ramp = u16(p, 2)
+        e.cells = (0..<6).map { [Double(u16(p, 4 + $0 * 4)) / 100, Double(u16(p, 6 + $0 * 4)) / 1000] }
+        e.program = parseProgram(p, 28)
+        s.extras = e
+        s.run = ProgramRun(p, 72)
+    case Reg.run where p.count >= ProgramRun.length: s.run = ProgramRun(p)
     case Reg.outputEnable where !p.isEmpty: s.outputOn = p[0] == 1
     case Reg.protection where !p.isEmpty: s.protection = protectionName(p[0])
     case Reg.mode where !p.isEmpty: s.mode = p[0] == 0 ? "CC" : "CV"

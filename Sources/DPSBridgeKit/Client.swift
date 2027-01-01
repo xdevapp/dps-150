@@ -174,6 +174,21 @@ import Observation
 
     @discardableResult public func stopProgram() async -> Ack { await send(.cmd("program.stop")) }
 
+    /// Writes the program to the device; `start` also runs it. A voltage above 5.5 V needs `confirm`.
+    @discardableResult public func steps(_ p: StepProgram, start: Bool, confirm: Bool = false) async -> Ack {
+        await send(.cmd(start ? "steps.start" : "steps.save") { $0.steps = p; $0.confirm = confirm ? true : nil })
+    }
+
+    /// Milliseconds, one of `DeviceExtras.fuseOptions` / `rampOptions`.
+    @discardableResult public func device(fuse: Int? = nil, ramp: Int? = nil) async -> Ack {
+        await send(.cmd("device") { $0.fuse = fuse; $0.ramp = ramp })
+    }
+
+    /// The limits a preset carries; 0 — none.
+    @discardableResult public func presetLimits(_ n: Int, ovp: Double, ocp: Double) async -> Ack {
+        await send(.cmd("preset.limits") { $0.n = n; $0.ovp = ovp; $0.ocp = ocp })
+    }
+
     /// Standalone bridges only: saves the network and restarts the bridge into it.
     @discardableResult public func wifi(ssid: String, pass: String) async -> Ack {
         await send(.cmd("wifi") { $0.ssid = ssid; $0.pass = pass })

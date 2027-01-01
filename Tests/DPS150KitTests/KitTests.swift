@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import DPSBridgeKit
 import XCTest
 @testable import DPS150Kit
 
@@ -279,6 +280,147 @@ final class KitTests: XCTestCase {
         try e.setOutput(false)
         waitUntil(5, "restored") { fake.protection(Reg.ovp) == 31 }
         e.disconnect()
+    }
+
+    // ---- functions of our own firmware -----------------------------------------
+
+    func testProgramPayload() {
+        var p = StepProgram()
+        p.steps = [.init(v: 12.34, s: 1.5), .init(v: 0, s: 6000)]
+        p.times = 300
+        let b = programPayload(p)
+        XCTAssertEqual(b.count, 44)   // prog_set_t in firmware/app/core/config.h
+        XCTAssertEqual(Array(b[..<20]), [0, 0, 0, 0, 0x2C, 1, 100, 0, 10, 0, 10, 0, 0xD2, 4, 15, 0, 0, 0, 0x60, 0xEA])
+        XCTAssertEqual(parseProgram(b, 0), p)
+        XCTAssertTrue(p.valid)
+        p.steps[0].s = 0
+        XCTAssertFalse(p.valid)
+        p.steps[0] = .init(v: .nan, s: 1)
+        XCTAssertFalse(p.valid)
+    }
+
+    func testFirmwareFunctionsOnTheEmulator() throws {
+        let (e, _, _) = makeEngine()
+        try exerciseFirmwareFunctions(e)
+    }
+
+    /// The same against the real firmware code run on this computer:
+    ///   cd firmware/app && make build/sim && build/sim ../third_party/opendps150/dps-core/testdata/stock_settings_page.bin 4
+    ///   DPS_SIM=<the port it prints> swift test --filter testFirmwareFunctionsOnTheSimulator
+    func testFirmwareFunctionsOnTheSimulator() throws {
+        guard let port = ProcessInfo.processInfo.environment["DPS_SIM"] else { throw XCTSkip("DPS_SIM is not set") }
+        let suite = "dps150.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        let e = Engine(defaults: defaults)
+        try e.connect(port: port)
+        try exerciseFirmwareFunctions(e)
+    }
+
+    private func exerciseFirmwareFunctions(_ e: Engine) throws {
+        let lock = NSLock()
+        var log: [String] = []
+        func logged() -> [String] { lock.withLock { log } }
+        e.subscribe(on: .global()) { ev in
+            lock.withLock {
+                switch ev {
+                case .programFinished(_, let ok, let byUser): log.append("finished \(ok) \(byUser)")
+                case .fuse: log.append("fuse")
+                default: break
+                }
+            }
+        }
+        waitUntil(4, "the functions are found") { e.snapshot.extras != nil && e.snapshot.setVoltage != nil }
+        try e.setOutput(false)
+        try e.set(v: 5, i: 1)
+        try e.setOutputBehaviour(fuse: 0, ramp: 0)
+
+        // settings; the second change must not undo the first
+        try e.setOutputBehaviour(fuse: 500)
+        try e.setOutputBehaviour(ramp: 1000)
+        XCTAssertThrowsError(try e.setOutputBehaviour(fuse: 123))
+        try e.setPresetLimits(3, ovp: 12.5, ocp: 1.25)
+        waitUntil(4, "written") {
+            let x = e.snapshot.extras!
+            return x.fuse == 500 && x.ramp == 1000 && x.cells[2] == [12.5, 1.25] && e.snapshot.setCurrent == 1
+        }
+        XCTAssertThrowsError(try e.startCharge(ChargeParams(v: 4.2, i: 0.4, cutoff: 0.08, maxMin: 10), guards: false)) {
+            XCTAssertEqual($0 as? EngineError, .fuseOn)
+        }
+
+        // a preset brings its limits along
+        try e.savePreset(3, v: 9, i: 0.5)
+        waitUntil(4, "preset") { e.snapshot.presets[2] == (9, 0.5) }
+        try e.applyPreset(3)
+        waitUntil(4, "preset with its limits") {
+            let s = e.snapshot
+            return s.setVoltage == 9 && s.setCurrent == 0.5 && s.ovp == 12.5 && s.ocp == 1.25
+        }
+
+        // the fuse
+        try e.setOutputBehaviour(fuse: 200, ramp: 0)
+        try e.set(v: 5, i: 0.5)
+        try e.setOutput(true)
+        waitUntil(5, "the fuse has blown") { logged() == ["fuse"] && !e.snapshot.outputOn }
+        try e.setOutputBehaviour(fuse: 0)
+        try e.set(i: 3)
+        waitUntil(4, "fuse off") { e.snapshot.extras?.fuse == 0 && e.snapshot.setCurrent == 3 }
+
+        // a program: refused above a soft limit, runs to its end, leaves the setpoint alone
+        var p = StepProgram()
+        XCTAssertThrowsError(try e.startProgram(p)) { XCTAssertEqual($0 as? EngineError, .badProgram) }
+        p.steps = [.init(v: 3, s: 1), .init(v: 0, s: 1), .init(v: 7, s: 1)]
+        e.limits = Limits(vmax: 6)
+        XCTAssertThrowsError(try e.startProgram(p)) { XCTAssertEqual($0 as? EngineError, .limit) }
+        e.limits = Limits()
+        try e.startProgram(p)
+        waitUntil(3, "running") { e.snapshot.run?.running == true && e.snapshot.outputOn }
+        waitUntil(2, "written") { e.snapshot.extras?.program.steps.count == 3 }
+        XCTAssertThrowsError(try e.set(v: 1)) { XCTAssertEqual($0 as? EngineError, .busy) }
+        XCTAssertThrowsError(try e.setOutput(true)) { XCTAssertEqual($0 as? EngineError, .busy) }
+        XCTAssertThrowsError(try e.startCharge(ChargeParams(v: 4.2, i: 0.4, cutoff: 0.08, maxMin: 10), guards: false)) {
+            XCTAssertEqual($0 as? EngineError, .busy)
+        }
+        waitUntil(4, "pause") { e.snapshot.run?.step == 1 && !e.snapshot.outputOn }
+        waitUntil(4, "last step") { e.snapshot.run?.step == 2 && e.snapshot.outputOn }
+        waitUntil(6, "finished") { logged() == ["fuse", "finished true false"] }
+        waitUntil(3, "output off, the setpoint is back") { !e.snapshot.outputOn && e.snapshot.setVoltage == 5 }
+
+        // endless cycles; an emergency stop in the pause: the output must not come back
+        p.cycles = true
+        p.cycleTimes = 0
+        p.on = 0.5
+        p.off = 1.5
+        try e.startProgram(p)
+        waitUntil(5, "pause of a cycle") { e.snapshot.run?.running == true && e.snapshot.run?.live == false && !e.snapshot.outputOn }
+        e.estop()
+        waitUntil(3, "stopped") { logged().last == "finished false true" }
+        Thread.sleep(forTimeInterval: 2.5)
+        XCTAssertFalse(e.snapshot.outputOn)
+        XCTAssertEqual(logged().count, 3)
+
+        // the device itself refuses what its input cannot give
+        p.cycles = false
+        p.steps = [.init(v: 29, s: 1)]
+        try e.startProgram(p)
+        waitUntil(3, "refused") { logged().count == 4 }
+        XCTAssertFalse(e.snapshot.outputOn)
+        e.disconnect()
+    }
+
+    /// The factory firmware, and ours before 0.6.0: nothing is offered, everything else works.
+    func testOtherFirmwareHasNoFunctions() throws {
+        for fw in ["V1.3", "0.5.0"] {
+            let e = Engine(defaults: UserDefaults(suiteName: "dps150.tests.other")!)
+            e.connect(emulator: FakeDPS150(fw: fw))
+            waitUntil(2, "dump") { e.snapshot.presets.count == 6 && e.snapshot.fwVersion == fw }
+            XCTAssertNil(e.snapshot.extras)
+            XCTAssertThrowsError(try e.setOutputBehaviour(fuse: 200)) { XCTAssertEqual($0 as? EngineError, .unsupported) }
+            XCTAssertThrowsError(try e.startProgram(StepProgram())) { XCTAssertEqual($0 as? EngineError, .unsupported) }
+            try e.applyPreset(3)
+            waitUntil(2, "preset") { e.snapshot.setVoltage == 9 }
+            e.disconnect()
+        }
     }
 
     func testEngineLinkLossAbortsCharge() throws {

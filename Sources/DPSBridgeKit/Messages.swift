@@ -28,6 +28,50 @@ public struct Telemetry: Codable, Equatable {
     }
 }
 
+/// What the output goes through by itself, run by the device: a list of voltages, or on-off
+/// cycles at the voltage setpoint. Both use the current setpoint.
+public struct StepProgram: Codable, Equatable {
+    public struct Step: Codable, Equatable {
+        public var v: Double           // V; 0 — the output is off in this step
+        public var s: Double           // seconds
+        public init(v: Double, s: Double) { self.v = v; self.s = s }
+    }
+    public static let maxSteps = 8
+    public static let seconds = 0.1...6000.0
+    public static let maxTimes = 9999
+
+    public var cycles = false          // on-off cycles instead of the list
+    public var steps: [Step] = []
+    public var times = 1               // runs of the list; 0 — until stopped
+    public var cycleTimes = 100        // the same for the cycles
+    public var on = 1.0                // seconds
+    public var off = 1.0
+    public init() {}
+
+    /// Within what the device stores; the values may come from the network.
+    public var valid: Bool {
+        steps.count <= Self.maxSteps
+            && steps.allSatisfy { (0...30).contains($0.v) && Self.seconds.contains($0.s) }
+            && (0...Self.maxTimes).contains(times) && (0...Self.maxTimes).contains(cycleTimes)
+            && Self.seconds.contains(on) && Self.seconds.contains(off)
+    }
+
+    /// The highest voltage it sets, with this voltage setpoint. 0 — there is nothing to run.
+    public func top(setpoint: Double) -> Double { cycles ? setpoint : steps.map(\.v).max() ?? 0 }
+}
+
+/// Settings that only the firmware from this repository has (0.6.0 and later).
+public struct DeviceExtras: Codable, Equatable {
+    public static let fuseOptions = [0, 200, 500, 1000, 3000]       // ms, 0 — off
+    public static let rampOptions = [0, 500, 1000, 2000, 5000]
+
+    public var fuse = 0                // ms at the current limit before the output goes off
+    public var ramp = 0                // ms of soft start
+    public var cells: [[Double]] = []  // M1…M6 as [OVP, OCP]; 0 — the cell leaves the limit as it is
+    public var program = StepProgram()
+    public init() {}
+}
+
 /// Everything that is not telemetry. Always sent whole.
 public struct BridgeState: Codable, Equatable {
     public var connected = false       // the bridge has the device open
@@ -51,16 +95,18 @@ public struct BridgeState: Codable, Equatable {
     public var imaxDev: Double?
     public var limitV: Double?         // soft limits of the bridge; nil — none
     public var limitI: Double?
+    public var extras: DeviceExtras?   // nil — the firmware of the device has none of it
     public init() {}
 }
 
-/// The running automation. For now the only kind is "charge".
+/// The running automation: "charge" is run by the bridge, "steps" by the device itself.
 public struct ProgramStatus: Codable, Equatable {
     public var kind = "charge"
     public var state = "idle"          // idle / running / done / aborted
     public var msg = ""                // human-readable, in the language of the bridge
     public init() {}
-    public init(state: String, msg: String) {
+    public init(kind: String = "charge", state: String, msg: String) {
+        self.kind = kind
         self.state = state
         self.msg = msg
     }
@@ -69,7 +115,7 @@ public struct ProgramStatus: Codable, Equatable {
 public struct BridgeEvent: Codable, Equatable {
     public var ts: Double              // epoch, ms
     public var level: String           // info / warn / alarm
-    public var code: String            // protection, link_lost, charge_done, charge_aborted
+    public var code: String            // protection, link_lost, charge_done, charge_aborted, fuse, …
     public var msg: String
     public init(ts: Double, level: String, code: String, msg: String) {
         self.ts = ts; self.level = level; self.code = code; self.msg = msg
@@ -203,6 +249,9 @@ public struct ClientMsg: Codable, Equatable {
     public var brightness: Int?
     public var volume: Int?
     public var program: Program?
+    public var steps: StepProgram?     // steps.save, steps.start
+    public var fuse: Int?              // device: ms
+    public var ramp: Int?
     public var ssid: String?           // wifi
     public var pass: String?
 

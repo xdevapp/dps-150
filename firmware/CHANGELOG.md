@@ -3,6 +3,13 @@
 For someone who takes a prebuilt file or updates. Each entry lists what the firmware of that version does. Where the
 file is: [release/](release/README.md). Up to 0.4.2 this is the history of the base project, dps-150p-open.
 
+## 0.6.0
+
+- A program on a PC can set and run what 0.5.0 added: fuse, soft start, program, on-off cycles and the limits of a
+  memory cell. New [registers of the FNIRSI protocol](docs/pc/fnirsi-protocol.md#registers-of-this-firmware); the apps
+  for the Mac, iPad and iPhone use them.
+- Fixed: when the output did not switch on in the middle of a program, the reason was given as `PROGRAM`, not `FAIL`.
+
 ## 0.5.0
 
 - Fuse: the output goes off when the load stays at the current limit for 0.2 to 3 s. Off by default.

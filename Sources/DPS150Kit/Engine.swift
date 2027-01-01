@@ -6,6 +6,7 @@
 // Everything runs on one private serial queue. Public methods are synchronous
 // and may be called from any thread — except from inside a subscriber callback
 // delivered on a queue the engine is waiting for (use the default: async to main).
+import DPSBridgeKit
 import Foundation
 
 public let demoPort = "__demo__"
@@ -13,7 +14,11 @@ public let demoPort = "__demo__"
 public enum EngineError: LocalizedError, Equatable {
     case notConnected
     case limit                 // above the soft limits; the engine never clamps silently
-    case busy                  // a charge is running: manual control is rejected
+    case busy                  // a charge or a program is running: manual control is rejected
+    case outputOn              // a program starts only with the output off
+    case fuseOn                // the device's fuse would end a charge at once: CC is how a charge works
+    case unsupported           // the firmware of the device has no such function
+    case badProgram            // nothing to run, or out of range
     case protection(String)    // the device reports an active protection
 
     /// Stable code for the bridge API.
@@ -23,6 +28,10 @@ public enum EngineError: LocalizedError, Equatable {
         case .limit: "limit"
         case .busy: "program_running"
         case .protection: "protection"
+        case .outputOn: "output_on"
+        case .fuseOn: "fuse_on"
+        case .unsupported: "unsupported"
+        case .badProgram: "bad_value"
         }
     }
 
@@ -30,8 +39,12 @@ public enum EngineError: LocalizedError, Equatable {
         switch self {
         case .notConnected: L("Прибор не подключён")
         case .limit: L("Значение выше мягкого лимита")
-        case .busy: L("Идёт заряд — ручное управление заблокировано")
-        case .protection(let p): L("На приборе активна защита %@ — заряд не начат.", p)
+        case .busy: L("Идёт заряд или программа — ручное управление заблокировано")
+        case .protection(let p): L("На приборе активна защита %@ — выход не включён.", p)
+        case .outputOn: L("Сначала выключите выход")
+        case .fuseOn: L("Включён предохранитель прибора: он прервёт заряд, как только ток дойдёт до ограничения. Выключите его в настройках.")
+        case .unsupported: L("Нужна прошивка прибора 0.6.0 или новее")
+        case .badProgram: L("Нужен хотя бы один шаг с напряжением; время шага — от 0.1 до 6000 с")
         }
     }
 }
@@ -80,6 +93,10 @@ public final class Engine {
         case chargeStatus(String)
         /// byUser: stopped on request (stop, output off, estop, disconnect) — not an alarm.
         case chargeFinished(String, ok: Bool, byUser: Bool)
+        /// The device's own program, started here or with its keys.
+        case programStatus(String)
+        case programFinished(String, ok: Bool, byUser: Bool)
+        case fuse                                // the device's fuse has switched the output off
     }
 
     private let q = DispatchQueue(label: "dps150.engine")
@@ -133,6 +150,7 @@ public final class Engine {
     /// that reports none (the emulator, a port that is not USB).
     public var deviceSerial: String? { q.sync { serial } }
     public var isCharging: Bool { q.sync { charger.active } }
+    private var programRunning: Bool { state.run?.running == true }
 
     // ---- connection ----------------------------------------------------------
 
@@ -190,13 +208,15 @@ public final class Engine {
 
     private func lost(_ msg: String) {
         let wasCharging = charger.active
+        // the program is the device's own: a pulled cable does not stop it
+        let msg = programRunning ? msg + "\n" + L("Программа на приборе продолжает работать.") : msg
         close()
         emit(.lost(msg, wasCharging: wasCharging))
     }
 
     private func poll() {
         guard let dev else { return }
-        dev.refresh()   // catch changes made with the knob on the device
+        dev.refresh(extras: state.extras != nil)   // catch changes made with the knob on the device
         let silent = monotonic() - dev.lastRx
         if silent > 3 { emit(.silent) }
         // The device sends telemetry every 0.5 s. If it is silent, the auto-stop is blind.
@@ -204,10 +224,47 @@ public final class Engine {
     }
 
     private func onFrame(_ f: Frame) {
+        let was = state.run
         guard let kind = apply(f, to: &state) else { return }
         emit(.frame(state, kind, reg: f.reg))
+        if f.reg == Reg.firmwareVersion, state.mayHaveExtras { dev?.refresh(extras: true) }
+        if f.reg == Reg.extras || f.reg == Reg.run, let now = state.run { onRun(was, now) }
         charger.onUpdate(state, kind)
         if kind == .dump { restoreProtections() }
+    }
+
+    private func onRun(_ was: ProgramRun?, _ now: ProgramRun) {
+        if now.running {
+            let round = now.rounds > 0 ? L("повтор %d из %d", now.round + 1, now.rounds) : L("повтор %d", now.round + 1)
+            emit(.programStatus(L("Шаг %d из %d", now.step + 1, now.steps) + " · " + round + " · "
+                + (now.live ? "" : L("пауза") + " · ") + L("ещё %@", fmtDur(now.left.rounded(.up)))))
+        } else if now.refusal != 0 {
+            emit(.programFinished(L("Программа не запущена: %@", Self.refusal(now.refusal)), ok: false, byUser: true))
+        } else if was?.running == true {
+            let w = ProgramRun.Why.self
+            switch now.why {
+            case w.finished: emit(.programFinished(L("Программа выполнена"), ok: true, byUser: false))
+            case w.key: emit(.programFinished(L("Программа остановлена кнопкой прибора"), ok: false, byUser: true))
+            case w.pc: emit(.programFinished(L("Программа остановлена"), ok: false, byUser: true))
+            case w.fuse: emit(.programFinished(L("Программа прервана: сработал предохранитель"), ok: false, byUser: false))
+            case w.noStart: emit(.programFinished(L("Программа прервана: выход не включился"), ok: false, byUser: false))
+            default: emit(.programFinished(L("Программа прервана: сработала защита или прибор выключил выход"), ok: false, byUser: false))
+            }
+        } else if let was, was.why != now.why, now.why == ProgramRun.Why.fuse {
+            emit(.fuse)
+        }
+    }
+
+    /// program_start_t of the firmware, and 6: not allowed in its menu.
+    private static func refusal(_ code: UInt8) -> String {
+        switch code {
+        case 1: L("сначала выключите выход")
+        case 2: L("у прибора нет калибровки")
+        case 3: L("нет ни одного шага с напряжением")
+        case 4: L("входного напряжения не хватает")
+        case 6: L("в меню прибора запрещено включать выход с компьютера")
+        default: L("выход не включился")
+        }
     }
 
     // ---- soft limits ---------------------------------------------------------
@@ -273,7 +330,7 @@ public final class Engine {
 
     private func manual() throws -> Device {
         let dev = try device()
-        guard !charger.active else { throw EngineError.busy }
+        guard !charger.active, !programRunning else { throw EngineError.busy }
         return dev
     }
 
@@ -289,7 +346,7 @@ public final class Engine {
         }
     }
 
-    /// Switching the output off during a charge aborts the charge.
+    /// Switching the output off during a charge aborts the charge; a program of the device stops too.
     public func setOutput(_ on: Bool) throws {
         try q.sync {
             let dev = try device()
@@ -297,6 +354,7 @@ public final class Engine {
                 guard !on else { throw EngineError.busy }
                 return stopCharge(L("Выход выключен вручную — заряд прерван"))
             }
+            if on && programRunning { throw EngineError.busy }
             // setpoints dialed in with the knob (or older than the limits) count too
             if on { try check(v: state.setVoltage, i: state.setCurrent) }
             if on, let v = state.setVoltage { raiseOvp(dev, for: v) }
@@ -327,6 +385,26 @@ public final class Engine {
     /// Not during a charge: the capacity stop counts on the meter.
     public func setMetering(_ on: Bool) throws { try q.sync { try manual().setMetering(on) } }
 
+    /// The setpoints of a preset, and with our firmware the limits it carries. n = 1...6
+    public func applyPreset(_ n: Int) throws {
+        try q.sync {
+            let dev = try manual()
+            guard state.presets.indices.contains(n - 1) else { return }
+            let p = state.presets[n - 1]
+            try check(v: p.v, i: p.i)
+            let cell = state.extras.flatMap { $0.cells.indices.contains(n - 1) ? $0.cells[n - 1] : nil } ?? [0, 0]
+            if cell[0] == 0 { raiseOvp(dev, for: p.v) } else { protBackup[String(Reg.ovp)] = nil }
+            if cell[1] != 0 { protBackup[String(Reg.ocp)] = nil }
+            if cell == [0, 0] {
+                dev.setVoltage(p.v)
+                dev.setCurrent(p.i)
+            } else {
+                // by the device: with the output on it waits until V and I are below the new limits
+                dev.setExtras([(Reg.cell, [UInt8(n - 1)])])
+            }
+        }
+    }
+
     /// n = 1...6
     public func savePreset(_ n: Int, v: Double, i: Double) throws {
         try q.sync {
@@ -345,6 +423,61 @@ public final class Engine {
 
     public func setBrightness(_ v: Int) throws { try q.sync { try device().set(Reg.brightness, byte: UInt8(clamping: v)) } }
     public func setVolume(_ v: Int) throws { try q.sync { try device().set(Reg.volume, byte: UInt8(clamping: v)) } }
+
+    // ---- functions of our own firmware -----------------------------------------
+
+    private func extras() throws -> (Device, DeviceExtras) {
+        let dev = try device()
+        guard let e = state.extras else { throw EngineError.unsupported }
+        return (dev, e)
+    }
+
+    /// Milliseconds, one of `DeviceExtras.fuseOptions` / `rampOptions`; nil — as it is.
+    public func setOutputBehaviour(fuse: Int? = nil, ramp: Int? = nil) throws {
+        try q.sync {
+            let (dev, e) = try extras()
+            let fuse = fuse ?? e.fuse, ramp = ramp ?? e.ramp
+            guard DeviceExtras.fuseOptions.contains(fuse), DeviceExtras.rampOptions.contains(ramp) else { throw EngineError.limit }
+            state.extras?.fuse = fuse   // a change of the other one right behind must not undo this
+            state.extras?.ramp = ramp
+            dev.setExtras([(Reg.extras, extrasPayload(fuse: fuse, ramp: ramp))])
+        }
+    }
+
+    /// The limits a preset carries; 0 — none. n = 1...6
+    public func setPresetLimits(_ n: Int, ovp: Double, ocp: Double) throws {
+        try q.sync {
+            let (dev, _) = try extras()
+            guard (1...6).contains(n), (0...30).contains(ovp), (0...5.1).contains(ocp) else { throw EngineError.limit }
+            dev.setExtras([(Reg.cell, cellPayload(n, ovp: ovp, ocp: ocp))])
+        }
+    }
+
+    public func saveProgram(_ p: StepProgram) throws {
+        try q.sync {
+            let (dev, _) = try extras()
+            guard p.valid else { throw EngineError.badProgram }
+            dev.setExtras([(Reg.program, programPayload(p))])
+        }
+    }
+
+    /// Writes the program and runs it on the device. It goes on without the app.
+    public func startProgram(_ p: StepProgram) throws {
+        try q.sync {
+            _ = try extras()
+            let dev = try manual()
+            if let prot = state.protection, !prot.isEmpty { throw EngineError.protection(prot) }
+            guard !state.outputOn else { throw EngineError.outputOn }
+            guard let v = state.setVoltage, let i = state.setCurrent else { throw EngineError.notConnected }
+            let top = p.top(setpoint: v)
+            guard p.valid, top > 0 else { throw EngineError.badProgram }
+            try check(v: top, i: i)
+            raiseOvp(dev, for: top)
+            dev.setExtras([(Reg.program, programPayload(p)), (Reg.run, [1])])
+        }
+    }
+
+    public func stopProgram() { q.sync { if programRunning { dev?.setOutput(false) } } }
 
     // ---- charging ------------------------------------------------------------
 
@@ -374,7 +507,7 @@ public final class Engine {
     /// Puts the pre-charge protections back. Waits for a dump with the output off: after a
     /// crash or a lost link the device may still be charging, and then the guards must stay.
     private func restoreProtections() {
-        guard let dev, !charger.active, !state.outputOn else { return }
+        guard let dev, !charger.active, !programRunning, !state.outputOn else { return }
         let b = protBackup
         guard !b.isEmpty else { return }
         protBackup = [:]
@@ -387,6 +520,7 @@ public final class Engine {
         try q.sync {
             let dev = try manual()
             if let prot = state.protection, !prot.isEmpty { throw EngineError.protection(prot) }
+            if let fuse = state.extras?.fuse, fuse > 0 { throw EngineError.fuseOn }
             try check(v: p.v, i: p.i)
             if writeGuards {
                 var backup = protBackup

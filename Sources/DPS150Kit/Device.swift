@@ -190,7 +190,14 @@ public final class Device {
         setOutput(false)
     }
 
-    public func refresh() { exchange([frameGet(Reg.all)]) }
+    public func refresh(extras: Bool = false) {
+        exchange([frameGet(Reg.all)] + (extras ? [frameGet(Reg.extras)] : []))
+    }
+
+    /// Registers of our own firmware: written in order, then everything is read back.
+    func setExtras(_ writes: [(reg: UInt8, payload: [UInt8])]) {
+        exchange(writes.map { buildFrame(Cmd.set, $0.reg, $0.payload) } + [frameGet(Reg.all), frameGet(Reg.extras)])
+    }
 
     /// Writes a register and immediately requests a dump, as the vendor software does.
     public func set(_ reg: UInt8, _ value: Double) { exchange([frameSet(reg, float: value), frameGet(Reg.all)]) }

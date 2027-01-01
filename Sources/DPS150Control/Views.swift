@@ -3,6 +3,7 @@ import AppKit
 import Charts
 import CoreImage.CIFilterBuiltins
 import DPS150Kit
+import DPSBridgeKit
 import SwiftUI
 import UserNotifications
 
@@ -101,7 +102,7 @@ func adoptSettingsOfOldIdentifier() {
         Settings {
             SettingsView(m: .shared)
                 .preferredColorScheme(.dark)
-                .frame(width: 700, height: 460)
+                .frame(width: 700, height: 560)
         }
         MenuBarExtra(appName, systemImage: "bolt.horizontal.circle", isInserted: .constant(AppModel.shared.bridgeOn)) {
             BridgeMenu(m: .shared)
@@ -281,12 +282,17 @@ struct ContentView: View {
             HStack(alignment: .top, spacing: 12) {
                 VStack(spacing: 8) {
                     meter
-                    if m.tab == 0 { supplyControls } else { chargeControls }
+                    switch m.tab {
+                    case 1: chargeControls
+                    case 2: programControls
+                    default: supplyControls
+                    }
                     Spacer()
                 }
                 .frame(width: 340)
                 VStack(spacing: 10) {
                     if m.tab == 1 { chargeSetup }
+                    if m.tab == 2 { ProgramEditor(m: m, vMax: vMax) }
                     plotPane
                 }
             }
@@ -317,8 +323,9 @@ struct ContentView: View {
             Picker("", selection: $m.tab) {
                 Text("Блок питания").tag(0)
                 Text("Зарядник").tag(1)
+                Text("Программа").tag(2)
             }
-            .pickerStyle(.segmented).labelsHidden().frame(width: 240)
+            .pickerStyle(.segmented).labelsHidden().frame(width: 330)
             SettingsLink { Image(systemName: "gearshape") }
                 .help("Настройки: защиты и прибор (⌘,)")
         }
@@ -332,7 +339,7 @@ struct ContentView: View {
             readout(s.outPower, 2, "W", cP, size: 30)
 
             HStack {
-                if s.outputOn { chip("ON", cOK) } else { chip("OFF", cOff, cDim) }
+                if s.outputOn { chip("ON", cOK) } else if m.progRunning { chip(L("ПАУЗА"), cV) } else { chip("OFF", cOff, cDim) }
                 if let mode = s.mode {
                     if s.outputOn { chip(mode, mode == "CC" ? cI : cV) } else { chip(mode, cOff, cDim) }
                 } else {
@@ -371,12 +378,12 @@ struct ContentView: View {
 
     @ViewBuilder private var supplyControls: some View {
             Button { m.toggleOutput() } label: {
-                Text(s.outputOn ? L("ВЫХОД: ВКЛ") : L("ВЫХОД: ВЫКЛ"))
+                Text(s.outputOn ? L("ВЫХОД: ВКЛ") : m.progRunning ? L("ПАУЗА ПРОГРАММЫ: СТОП") : L("ВЫХОД: ВЫКЛ"))
                     .font(.system(size: 18, weight: .bold))
                     .frame(maxWidth: .infinity).padding(8)
             }
             .buttonStyle(.borderedProminent)
-            .tint(s.outputOn ? Color(hex: 0xc0392b) : Color(hex: 0x2e7d4f))
+            .tint(m.outputBusy ? Color(hex: 0xc0392b) : Color(hex: 0x2e7d4f))
             .keyboardShortcut(.return, modifiers: .command)
             .help("⌘↩ — переключить выход")
             .disabled(!m.connected)
@@ -390,7 +397,7 @@ struct ContentView: View {
                     Button { m.applySetpoints() } label: { Text("Установить").frame(maxWidth: .infinity) }
                         .disabled(!m.connected)
                 }
-                .disabled(m.charging)   // while charging, ChargeController owns the setpoints
+                .disabled(m.charging || m.progRunning)   // ChargeController or the device owns the setpoints
             }
 
             GroupBox("Пресеты M1–M6 (клик — применить, правый клик — записать)") {
@@ -410,7 +417,7 @@ struct ContentView: View {
                         }
                     }
                 }
-                .disabled(!m.connected || m.charging)
+                .disabled(!m.connected || m.charging || m.progRunning)
             }
 
             GroupBox("Счётчик Ah / Wh") {
@@ -419,6 +426,22 @@ struct ContentView: View {
                 }
                 .disabled(!m.connected)
             }
+    }
+
+    /// Everything here is done by the device itself: the app writes the program and presses start.
+    @ViewBuilder private var programControls: some View {
+        Button { m.toggleProgram() } label: {
+            Text(m.progRunning ? L("■ Остановить программу") : L("▶ Запустить программу"))
+                .font(.system(size: 18, weight: .bold))
+                .frame(maxWidth: .infinity).padding(8)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(m.progRunning ? Color(hex: 0xc0392b) : Color(hex: 0x2e7d4f))
+        .disabled(m.extras == nil || m.charging)
+        Text(m.progStatus).font(.system(size: 15)).frame(maxWidth: .infinity, alignment: .leading)
+        Text("Программу выполняет сам прибор: она продолжится, даже если закрыть приложение или вынуть кабель. Остановить её можно здесь или кнопкой RUN на приборе. Ток ограничен текущей уставкой тока. Во время паузы выход выключен, но включится сам.")
+            .font(.caption).foregroundStyle(cDim)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // ---- plot ----------------------------------------------------------------
@@ -564,6 +587,120 @@ struct ContentView: View {
     }
 }
 
+// ---- program of the device ------------------------------------------------
+
+struct ProgramEditor: View {
+    @Bindable var m: AppModel
+    let vMax: Double
+
+    private func seconds(_ v: Binding<Double>) -> some View {
+        NumField(value: v, range: StepProgram.seconds, decimals: 1, step: 0.5, unit: "с").frame(width: 150)
+    }
+
+    private func times(_ v: Binding<Int>) -> some View {
+        HStack {
+            NumField(value: Binding(get: { Double(v.wrappedValue) }, set: { v.wrappedValue = Int($0) }),
+                     range: 0...Double(StepProgram.maxTimes), decimals: 0, step: 1, unit: "").frame(width: 150)
+            Text("0 — до остановки").foregroundStyle(cDim)
+        }
+    }
+
+    var body: some View {
+        GroupBox("Программа выхода") {
+            if m.extras == nil {
+                Text(m.connected
+                     ? "Эта функция есть только в прошивке из этого проекта, начиная с версии 0.6.0. У подключённого прибора другая прошивка."
+                     : "Подключите прибор с прошивкой 0.6.0 или новее.")
+                    .foregroundStyle(cDim).frame(maxWidth: .infinity, alignment: .leading).padding(6)
+            } else {
+                VStack(alignment: .leading, spacing: 8) {
+                    Picker("", selection: $m.prog.cycles) {
+                        Text("Шаги по списку").tag(false)
+                        Text("Циклы вкл/выкл").tag(true)
+                    }
+                    .pickerStyle(.segmented).labelsHidden().frame(width: 320)
+                    if m.prog.cycles { cycles } else { list }
+                    Button("Записать в прибор без запуска") { m.saveProgram() }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(6)
+                .disabled(m.progRunning)
+            }
+        }
+    }
+
+    private var cycles: some View {
+        Grid(alignment: .leading, verticalSpacing: 6) {
+            GridRow { Text("Включён"); seconds($m.prog.on) }
+            GridRow { Text("Выключен"); seconds($m.prog.off) }
+            GridRow { Text("Циклов"); times($m.prog.cycleTimes) }
+            GridRow {
+                Text("Напряжение")
+                Text(L("%@ В — уставка блока питания", fmt(m.state.setVoltage, 2))).foregroundStyle(cDim)
+            }
+        }
+    }
+
+    private var list: some View {
+        Grid(alignment: .leading, verticalSpacing: 6) {
+            ForEach(Array(m.prog.steps.enumerated()), id: \.offset) { k, _ in
+                GridRow {
+                    Text(L("Шаг %d", k + 1))
+                    NumField(value: step(k, \.v), range: 0...vMax, decimals: 2, step: 0.1, unit: "В").frame(width: 150)
+                    seconds(step(k, \.s))
+                    Button { m.prog.steps.remove(at: k) } label: { Image(systemName: "minus.circle") }
+                        .buttonStyle(.borderless).accessibilityLabel(L("Удалить шаг %d", k + 1))
+                    Text(m.prog.steps[k].v == 0 ? L("выход выключен") : "").foregroundStyle(cDim)
+                }
+            }
+            GridRow {
+                Button("Добавить шаг") { m.prog.steps.append(.init(v: m.prog.steps.last?.v ?? 5, s: 1)) }
+                    .disabled(m.prog.steps.count >= StepProgram.maxSteps).gridCellColumns(2)
+            }
+            GridRow { Text("Повторов"); times($m.prog.times).gridCellColumns(4) }
+        }
+    }
+
+    /// By index, but safe after a removal: SwiftUI may still read a row that is going away.
+    private func step(_ k: Int, _ kp: WritableKeyPath<StepProgram.Step, Double>) -> Binding<Double> {
+        Binding(get: { m.prog.steps.indices.contains(k) ? m.prog.steps[k][keyPath: kp] : 0 },
+                set: { if m.prog.steps.indices.contains(k) { m.prog.steps[k][keyPath: kp] = $0 } })
+    }
+}
+
+/// The limits a preset carries: the device sets them when the preset is loaded.
+struct PresetLimitsGrid: View {
+    let m: AppModel
+    @State private var edit: [Int: [Double]] = [:]   // what is typed and not written yet
+
+    private func value(_ n: Int, _ k: Int) -> Double { edit[n]?[k] ?? m.extras?.cells[n - 1][k] ?? 0 }
+    private func field(_ n: Int, _ k: Int) -> Binding<Double> {
+        Binding(get: { value(n, k) }, set: { x in
+            var e = [value(n, 0), value(n, 1)]
+            e[k] = x
+            edit[n] = e
+        })
+    }
+
+    var body: some View {
+        Grid(alignment: .leading, verticalSpacing: 6) {
+            ForEach(1...6, id: \.self) { n in
+                GridRow {
+                    Text("M\(n)")
+                    NumField(value: field(n, 0), range: 0...30, decimals: 2, step: 0.1, unit: "В").frame(width: 150)
+                    NumField(value: field(n, 1), range: 0...5.1, decimals: 3, step: 0.1, unit: "А").frame(width: 150)
+                    Button("Записать") {
+                        m.setPresetLimits(n, ovp: value(n, 0), ocp: value(n, 1))
+                        edit[n] = nil
+                    }
+                    .disabled(edit[n] == nil)
+                }
+            }
+        }
+        .padding(6)
+    }
+}
+
 // ---- settings: protections and device ------------------------------------
 
 struct SettingsView: View {
@@ -584,6 +721,9 @@ struct SettingsView: View {
             GroupBox("Пороги защит (хранятся в приборе)") { ProtectionsGrid(m: m) }
             Text("Справа — текущее значение в приборе. Значения подгружаются при подключении.")
                 .foregroundStyle(cDim)
+            if m.extras != nil {
+                GroupBox("Свои OVP и OCP у пресетов (0 — не менять)") { PresetLimitsGrid(m: m) }
+            }
             Spacer()
         }
         .padding(10)
@@ -636,6 +776,8 @@ struct SettingsView: View {
                 in: range)
     }
 
+    private func delay(_ ms: Int) -> String { ms == 0 ? L("выключен") : L("%@ с", String(format: "%g", Double(ms) / 1000)) }
+
     private var deviceTab: some View {
         Form {
             Section("Информация") {
@@ -650,6 +792,18 @@ struct SettingsView: View {
                 byteStepper("Громкость", \.volume, 0...10, m.setVolume)
             }
             .disabled(!m.connected)
+            if let e = m.extras {
+                Section("Поведение выхода") {
+                    Picker("Предохранитель", selection: Binding(get: { e.fuse }, set: m.setFuse)) {
+                        ForEach(DeviceExtras.fuseOptions, id: \.self) { Text(delay($0)).tag($0) }
+                    }
+                    Text("Выключает выход, если нагрузка держит ток на ограничении дольше этого времени. Для заряда его нужно выключить.")
+                        .font(.callout).foregroundStyle(cDim)
+                    Picker("Плавный пуск", selection: Binding(get: { e.ramp }, set: m.setRamp)) {
+                        ForEach(DeviceExtras.rampOptions, id: \.self) { Text(delay($0)).tag($0) }
+                    }
+                }
+            }
             Section("Кнопки прибора") {
                 Toggle("Не блокировать кнопки и ручку прибора", isOn: $m.panelFree)
                 Text("Прибор блокирует панель, пока приложение держит с ним связь. С этой настройкой связь открывается только на время обмена: кнопки и ручка работают, замок на экране прибора мигает, а показания приходят раз в две секунды вместо двух раз в секунду. На время заряда панель блокируется в любом случае.")

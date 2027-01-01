@@ -2,7 +2,8 @@
 // DPS-150 emulator on a socketpair — for demo mode and tests (a pty will not do:
 // tcsetattr on it is forbidden in the App Store sandbox). A Li-ion cell is
 // "connected" to the output, so CC/CV and the end of charge behave roughly
-// like in real life (time runs `speedup` times faster).
+// like in real life (time runs `speedup` times faster). A program runs into a 10 Ω resistor.
+import DPSBridgeKit
 import Foundation
 
 public final class FakeDPS150 {
@@ -35,17 +36,29 @@ public final class FakeDPS150 {
     private var i = 0.0
     private var mode: UInt8 = 1
     private var last = monotonic()
+    private let fw: String
+    private var extras = DeviceExtras()
+    private var run = ProgramRun()
+    private var program: [StepProgram.Step] = []   // the running one: writing another does not change it
+    private var due = 0.0
+    private var ccSince: Double?
+    private var hasExtras: Bool { fw.hasPrefix("0.6") }
 
     public var outputOn: Bool { q.sync { outOn } }
     public func protection(_ reg: UInt8) -> Double { q.sync { prot[reg]! } }
 
-    public init(speedup: Double = 60, cellCapacityAh: Double = 0.8, startSoc: Double = 0.15) {
+    public init(speedup: Double = 60, cellCapacityAh: Double = 0.8, startSoc: Double = 0.15,
+                fw: String = "0.6.0 (emu)") {
         var fds: [Int32] = [0, 0]
         precondition(socketpair(AF_UNIX, SOCK_STREAM, 0, &fds) == 0, "socketpair")
         master = fds[0]
         clientFD = fds[1]
         _ = fcntl(master, F_SETFL, fcntl(master, F_GETFL) | O_NONBLOCK)
         self.speedup = speedup
+        self.fw = fw
+        extras.cells = Array(repeating: [0, 0], count: 6)
+        extras.program.steps = [.init(v: 3.3, s: 2), .init(v: 0, s: 1), .init(v: 5, s: 2)]
+        extras.program.times = 3
         cap = cellCapacityAh
         soc = startSoc
         timer = DispatchSource.makeTimerSource(queue: q)
@@ -88,6 +101,13 @@ public final class FakeDPS150 {
 
     private func physics(_ dt: Double) {
         guard outOn else { v = 0; i = 0; mode = 1; return }
+        if run.running {
+            let set = program[run.step].v
+            i = min(set / 10, iset)
+            mode = set / 10 > iset ? 0 : 1
+            v = i * 10
+            return
+        }
         let ocv = ocv()
         let iCV = max(0, (vset - ocv) / rInt)
         if iCV >= iset { i = iset; mode = 0 } else { i = iCV; mode = 1 }
@@ -95,6 +115,65 @@ public final class FakeDPS150 {
         let dah = i * dt * speedup / 3600
         soc += dah / cap
         if metering { ah += dah; wh += dah * v }
+    }
+
+    // ---- functions of our firmware --------------------------------------------
+
+    private func off(_ why: UInt8) {
+        if outOn || run.running { run.why = why }
+        run.running = false
+        outOn = false
+    }
+
+    private func enter(_ now: Double) {
+        due = now + program[run.step].s
+        run.live = program[run.step].v > 0
+        outOn = run.live
+    }
+
+    private func startProgram() {
+        run.refusal = 0
+        if outOn || run.running { run.refusal = 1; return }
+        if extras.program.top(setpoint: vset) <= 0 { run.refusal = 3; return }
+        if extras.program.top(setpoint: vset) > vin - 0.1 { run.refusal = 4; return }
+        let p = extras.program
+        program = p.cycles ? [.init(v: vset, s: p.on), .init(v: 0, s: p.off)] : p.steps
+        run = ProgramRun()
+        run.running = true
+        run.steps = program.count
+        run.rounds = extras.program.cycles ? extras.program.cycleTimes : extras.program.times
+        enter(monotonic())
+    }
+
+    private func programTick(_ now: Double) {
+        guard run.running, now >= due else { return }
+        run.step += 1
+        if run.step == program.count {
+            run.step = 0
+            run.round += 1
+            if run.rounds > 0 && run.round >= run.rounds { return off(ProgramRun.Why.finished) }
+        }
+        enter(now)
+    }
+
+    private func fuseTick(_ now: Double) {
+        guard outOn, mode == 0, extras.fuse > 0 else { ccSince = nil; return }
+        let since = ccSince ?? now
+        ccSince = since
+        if now - since >= Double(extras.fuse) / 1000 { off(ProgramRun.Why.fuse) }
+    }
+
+    private func runPayload() -> [UInt8] {
+        let left = run.running ? Int(max(0, due - monotonic()) * 1000) : 0
+        func u16(_ v: Int) -> [UInt8] { [UInt8(v & 0xFF), UInt8(v >> 8 & 0xFF)] }
+        return [run.running ? 1 : 0, run.live ? 1 : 0, UInt8(run.step), UInt8(run.steps)]
+            + u16(run.round) + u16(run.rounds) + u16(left) + u16(left >> 16) + [outOn ? 0 : run.why, run.refusal]
+    }
+
+    private func extrasDump() -> [UInt8] {
+        extrasPayload(fuse: extras.fuse, ramp: extras.ramp)
+            + extras.cells.enumerated().flatMap { cellPayload($0.offset + 1, ovp: $0.element[0], ocp: $0.element[1]).dropFirst() }
+            + programPayload(extras.program) + runPayload()
     }
 
     // ---- I/O -----------------------------------------------------------------
@@ -108,8 +187,13 @@ public final class FakeDPS150 {
 
     private func tick() {
         let now = monotonic()
+        let was = (outOn, run.why)
+        programTick(now)
         physics(now - last)
         last = now
+        fuseTick(now)
+        if was.0 != outOn { send(Reg.outputEnable, [outOn ? 1 : 0]) }
+        if hasExtras, run.running || was != (outOn, run.why) { send(Reg.run, runPayload()) }
         send(Reg.inputVoltage, fb(vin))
         send(Reg.measurement, fb(v, i, v * i))
         send(Reg.temperature, fb(temp))
@@ -138,7 +222,8 @@ public final class FakeDPS150 {
             case Reg.all: send(t, dump())
             case Reg.modelName: send(t, Array("DPS-150".utf8))
             case Reg.hardwareVersion: send(t, Array("V1.0".utf8))
-            case Reg.firmwareVersion: send(t, Array("V1.0 (emu)".utf8))
+            case Reg.firmwareVersion: send(t, Array(fw.utf8))
+            case Reg.extras where hasExtras: send(t, extrasDump())
             default: break
             }
             return
@@ -146,16 +231,30 @@ public final class FakeDPS150 {
         guard fr.cmd == Cmd.set, let b = p.first else { return }
         let f = p.count == 4 ? f32(p) : 0
         switch t {
-        case Reg.voltageSet: vset = f
-        case Reg.currentSet: iset = f
+        case Reg.voltageSet: if !run.running { vset = f }
+        case Reg.currentSet: if !run.running { iset = f }
         case Reg.outputEnable:
-            outOn = b == 1
-            send(t, [b])
+            if b == 1 { if !run.running { outOn = true } } else { off(ProgramRun.Why.pc) }
+            send(t, [outOn ? 1 : 0])
         case Reg.meteringEnable:
             metering = b == 1
             if metering { ah = 0; wh = 0 }
         case Reg.brightness: brightness = b
         case Reg.volume: volume = b
+        case Reg.extras where hasExtras && p.count == 4:
+            extras.fuse = Int(p[0]) | Int(p[1]) << 8
+            extras.ramp = Int(p[2]) | Int(p[3]) << 8
+        case Reg.cell where hasExtras && p.count == 5 && b < 6:
+            extras.cells[Int(b)] = [Double(Int(p[1]) | Int(p[2]) << 8) / 100, Double(Int(p[3]) | Int(p[4]) << 8) / 1000]
+        case Reg.cell where hasExtras && p.count == 1 && b < 6:
+            (vset, iset) = presets[Int(b)]
+            if extras.cells[Int(b)][0] > 0 { prot[Reg.ovp] = extras.cells[Int(b)][0] }
+            if extras.cells[Int(b)][1] > 0 { prot[Reg.ocp] = extras.cells[Int(b)][1] }
+        case Reg.program where hasExtras && p.count == 44: extras.program = parseProgram(p, 0)
+        case Reg.run where hasExtras:
+            if b == 1 { startProgram() } else { off(ProgramRun.Why.pc) }
+            send(t, runPayload())
+            run.refusal = 0
         case Reg.groupBase ..< Reg.groupBase + 12:
             let k = Int(t - Reg.groupBase)
             if k % 2 == 0 { presets[k / 2].0 = f } else { presets[k / 2].1 = f }

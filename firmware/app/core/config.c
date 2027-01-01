@@ -208,9 +208,9 @@ bool cell_lim_load(const uint8_t *b, cell_lim_t s[N_PRESETS])
     return true;
 }
 void prog_set_store(const prog_set_t *s, uint8_t out[PROG_SET_LEN]) { small_store("DPSP", s, out, PROG_SET_LEN); }
-bool prog_set_load(const uint8_t *b, prog_set_t *s)
+bool prog_set_load(const uint8_t *b, prog_set_t *s) { return small_load("DPSP", b, s, PROG_SET_LEN) && prog_set_ok(s); }
+bool prog_set_ok(const prog_set_t *s)
 {
-    if (!small_load("DPSP", b, s, PROG_SET_LEN)) return false;
     bool ok = s->cycles <= 1 && s->repeat <= PROG_TIMES_MAX && s->count <= PROG_TIMES_MAX && s->on_ds <= PROG_DS_MAX && s->off_ds <= PROG_DS_MAX;
     for (int k = 0; k < PROG_STEPS; k++) ok = ok && s->step[k].cv <= V_MAX_MV / 10u && s->step[k].ds <= PROG_DS_MAX;
     return ok;

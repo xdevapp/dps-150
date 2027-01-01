@@ -181,16 +181,17 @@ program_start_t device_program_start(device_t *d)
     device_auto_restart(d);
     return program_enter(d) ? PROGRAM_OK : PROGRAM_NO_START;
 }
+static void why_fault(device_t *d);
 static void program_poll(device_t *d)
 {
     prog_t *p = &d->prog;
     if (!p->run) return;
-    if (p->live && !hw_output_is_on()) { p->run = false; return; }     /* a protection has turned it off */
+    if (p->live && !hw_output_is_on()) { p->run = false; why_fault(d); return; }     /* a protection has turned it off */
     prog_event_t e = prog_tick(p, d->now);
     if (e == PROG_WAIT) return;
     if (e == PROG_END) device_off(d, AUTO_PROGRAM);
     else if (program_enter(d)) return;
-    d->off_reason = e == PROG_END ? AUTO_PROGRAM : AUTO_NO_START;
+    d->why = d->off_reason = e == PROG_END ? AUTO_PROGRAM : AUTO_NO_START;
 }
 
 static void lim_feed(device_t *d)

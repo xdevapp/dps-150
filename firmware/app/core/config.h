@@ -83,6 +83,7 @@ typedef struct {
 } prog_set_t;
 #define PROG_SET_DEFAULT (prog_set_t){ .repeat = 1, .count = 100, .on_ds = 10, .off_ds = 10 }
 void prog_set_store(const prog_set_t *s, uint8_t out[PROG_SET_LEN]);
+bool prog_set_ok(const prog_set_t *s);
 bool prog_set_load(const uint8_t *b, prog_set_t *s);
 void charge_set_store(const charge_set_t *s, uint8_t out[CHARGE_SET_LEN]);
 bool charge_set_load(const uint8_t *b, charge_set_t *s);

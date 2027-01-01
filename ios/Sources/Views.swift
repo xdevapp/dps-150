@@ -55,6 +55,8 @@ struct RootView: View {
                     header
                     TabView(selection: $tab) {
                         ConsoleView(app: app).tabItem { Label("Пульт", systemImage: "dial.medium") }.tag(0)
+                        ChargeView(app: app).tabItem { Label("Заряд", systemImage: "battery.100percent.bolt") }.tag(2)
+                        ProgramView(app: app).tabItem { Label("Программа", systemImage: "list.number") }.tag(3)
                         PlotView(app: app).tabItem { Label("График", systemImage: "chart.xyaxis.line") }.tag(1)
                     }
                     .id(app.current)   // another bridge: drop open keypads and the frozen plot
@@ -154,7 +156,7 @@ extension RootView {
         if b.link != .online { return L("нет связи") }
         if !b.state.connected { return L("нет прибора") }
         let now = b.state.output ? "\(fmt(b.tm?.v, 2)) \(L("В")) \(fmt(b.tm?.i, 3)) \(L("А"))" : L("выход выключен")
-        return b.program.state == "running" ? L("заряд") + " " + now : now
+        return b.program.state == "running" ? L(b.program.kind == "steps" ? "программа" : "заряд") + " " + now : now
     }
 }
 
@@ -186,6 +188,8 @@ struct SettingsView: View {
     @Bindable var app: AppState
     @Environment(\.dismiss) private var dismiss
 
+    private func delay(_ ms: Int) -> String { ms == 0 ? L("выключен") : L("%@ с", String(format: "%g", Double(ms) / 1000)) }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -206,6 +210,18 @@ struct SettingsView: View {
                     Button("Забыть мост", role: .destructive) {
                         app.forget()
                         dismiss()
+                    }
+                }
+                if let e = app.client.state.extras {
+                    Section {
+                        Picker("Предохранитель", selection: Binding(get: { e.fuse }, set: { x in app.run { await $0.device(fuse: x) } })) {
+                            ForEach(DeviceExtras.fuseOptions, id: \.self) { Text(delay($0)).tag($0) }
+                        }
+                        Picker("Плавный пуск", selection: Binding(get: { e.ramp }, set: { x in app.run { await $0.device(ramp: x) } })) {
+                            ForEach(DeviceExtras.rampOptions, id: \.self) { Text(delay($0)).tag($0) }
+                        }
+                    } header: { Text("Выход прибора") } footer: {
+                        Text("Предохранитель выключает выход, если нагрузка держит ток на ограничении дольше этого времени. Для заряда его нужно выключить.")
                     }
                 }
                 Section {
@@ -300,7 +316,7 @@ struct ConsoleView: View {
             readout(tm?.i, 3, "A", cI, compact ? 60 : 130)
             readout(tm?.p, 2, "W", cP, compact ? 32 : 64)
             HStack(spacing: 8) {
-                if live && s.output { chip("ON", cOK) } else { chip("OFF", cOff, cDim) }
+                if live && s.output { chip("ON", cOK) } else if live && c.program.kind == "steps" && c.program.state == "running" { chip(L("ПАУЗА"), cV) } else { chip("OFF", cOff, cDim) }
                 if live, let mode = tm?.mode {
                     if s.output { chip(mode, mode == "CC" ? cI : cV) } else { chip(mode, cOff, cDim) }
                 } else {
@@ -331,14 +347,7 @@ struct ConsoleView: View {
         VStack(spacing: compact ? 8 : 12) {
             OutputButton(app: app, compact: compact, short: inline)
             if c.program.state == "running" {
-                VStack(spacing: 10) {
-                    Text(c.program.msg).font(.title3).frame(maxWidth: .infinity, alignment: .leading)
-                    Button { app.run { await $0.stopProgram() } } label: {
-                        Text("■ Остановить заряд").font(.title2.bold()).frame(maxWidth: .infinity, minHeight: 64)
-                    }
-                    .buttonStyle(.borderedProminent).tint(cStop)
-                }
-                .padding(14).background(cPanel, in: RoundedRectangle(cornerRadius: 18))
+                RunningPanel(app: app)
             } else {
                 Setpoint(app: app, compact: compact, inline: inline, title: L("Напряжение"), unit: L("В"),
                          value: s.vset, hi: vMax, dec: 2, steps: [0.01, 0.1, 1], color: cV) { await $0.set(v: $1) }
@@ -379,14 +388,28 @@ struct PresetGrid: View {
 
     private struct Edit: Identifiable {
         let n: Int
-        let current: Bool   // which value the keypad edits
-        var id: Int { n * 2 + (current ? 1 : 0) }
+        let what: What
+        var id: String { "\(n) \(what)" }
+    }
+
+    private enum What {
+        case v, i, ovp, ocp
+        var title: String {
+            switch self {
+            case .v: L("Напряжение")
+            case .i: L("Ток")
+            case .ovp: L("Свой OVP (0 — нет)")
+            case .ocp: L("Свой OCP (0 — нет)")
+            }
+        }
     }
 
     @State private var menu: Int?
     @State private var edit: Edit?
 
     private var s: BridgeState { app.client.state }
+    /// [OVP, OCP] of its own; nil — the firmware has none.
+    private func limits(_ n: Int) -> [Double]? { s.extras.flatMap { $0.cells.count >= n ? $0.cells[n - 1] : nil } }
     private func preset(_ n: Int) -> [Double]? { s.presets.count >= n ? s.presets[n - 1] : nil }
 
     var body: some View {
@@ -418,14 +441,26 @@ struct PresetGrid: View {
             Button(L("Записать текущие уставки: %@ В / %@ А", fmt(s.vset, 2), fmt(s.iset, 3))) {
                 if let v = s.vset, let i = s.iset { app.run { await $0.savePreset(n, v: v, i: i) } }
             }
-            Button("Изменить напряжение…") { edit = Edit(n: n, current: false) }
-            Button("Изменить ток…") { edit = Edit(n: n, current: true) }
+            Button("Изменить напряжение…") { edit = Edit(n: n, what: .v) }
+            Button("Изменить ток…") { edit = Edit(n: n, what: .i) }
+            if let l = limits(n) {
+                Button(L("Свой OVP: %@", l[0] > 0 ? fmt(l[0], 2) + " " + L("В") : L("нет"))) { edit = Edit(n: n, what: .ovp) }
+                Button(L("Свой OCP: %@", l[1] > 0 ? fmt(l[1], 3) + " " + L("А") : L("нет"))) { edit = Edit(n: n, what: .ocp) }
+            }
         }
         .sheet(item: $edit) { e in
-            Keypad(title: "M\(e.n) · " + (e.current ? L("Ток") : L("Напряжение")), unit: e.current ? L("А") : L("В"),
-                   hi: e.current ? 5.1 : 30) { x in
+            let amps = e.what == .i || e.what == .ocp
+            Keypad(title: "M\(e.n) · " + e.what.title, unit: amps ? L("А") : L("В"), hi: amps ? 5.1 : 30) { x in
                 guard let p = preset(e.n) else { return }
-                app.run { await $0.savePreset(e.n, v: e.current ? p[0] : x, i: e.current ? x : p[1]) }
+                let l = limits(e.n) ?? [0, 0]
+                app.run {
+                    switch e.what {
+                    case .v: await $0.savePreset(e.n, v: x, i: p[1])
+                    case .i: await $0.savePreset(e.n, v: p[0], i: x)
+                    case .ovp: await $0.presetLimits(e.n, ovp: x, ocp: l[1])
+                    case .ocp: await $0.presetLimits(e.n, ovp: l[0], ocp: x)
+                    }
+                }
             }
         }
     }
@@ -439,7 +474,12 @@ struct OutputButton: View {
     @State private var pressing = false
     @State private var confirm = false
 
-    private var on: Bool { app.client.state.output }
+    /// A program in its pause counts as on: the output will come back by itself, and a tap stops it.
+    private var paused: Bool {
+        let c = app.client
+        return !c.state.output && c.program.kind == "steps" && c.program.state == "running"
+    }
+    private var on: Bool { app.client.state.output || paused }
 
     /// Holding the button for its whole bar is the confirmation: a second question after it
     /// asked the same thing twice. Only a switch-on without a hold (VoiceOver's action) is
@@ -453,7 +493,7 @@ struct OutputButton: View {
 
     var body: some View {
         VStack(spacing: 4) {
-            Text(on ? "ВЫХОД ВКЛ" : "ВЫХОД ВЫКЛ").font(.system(size: compact ? 26 : 34, weight: .heavy))
+            Text(paused ? "ПАУЗА ПРОГРАММЫ" : on ? "ВЫХОД ВКЛ" : "ВЫХОД ВЫКЛ").font(.system(size: compact ? 26 : 34, weight: .heavy))
             Text(on ? "нажмите" : "удерживайте").font(compact ? .subheadline : .title3)
         }
         .foregroundStyle(.white)
