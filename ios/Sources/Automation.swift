@@ -12,14 +12,14 @@ struct RunningPanel: View {
     var body: some View {
         let p = app.client.program
         VStack(spacing: 10) {
-            Text(p.msg).font(.title3).frame(maxWidth: .infinity, alignment: .leading)
+            Text(p.msg).font(.ui(.title3)).frame(maxWidth: .infinity, alignment: .leading)
             Button { app.run { await $0.stopProgram() } } label: {
                 Text(p.kind == "steps" ? "■ Остановить программу" : "■ Остановить заряд")
-                    .font(.title2.bold()).frame(maxWidth: .infinity, minHeight: 64)
+                    .font(.ui(28)).frame(maxWidth: .infinity, minHeight: 64)
             }
-            .buttonStyle(.borderedProminent).tint(cStop)
+            .buttonStyle(KeyStyle(fill: cStop))
         }
-        .padding(14).background(cPanel, in: RoundedRectangle(cornerRadius: 18))
+        .padding(14).background(cTile)
     }
 }
 
@@ -46,9 +46,9 @@ struct NumberRow: View {
 
     var body: some View {
         Button { keypad = true } label: {
-            let number = Text(fmt(value, dec) + " " + unit).monospacedDigit().foregroundStyle(Color.accentColor)
+            let number = Text(fmt(value, dec) + " " + unit).monospacedDigit().foregroundStyle(compact ? .white : cAccent)
             if compact {
-                number.frame(maxWidth: .infinity, minHeight: 44).background(cOff, in: RoundedRectangle(cornerRadius: 10))
+                number.frame(maxWidth: .infinity, minHeight: 44).background(.black)
             } else {
                 LabeledContent(title) { number }.foregroundStyle(Color.primary)
             }
@@ -69,9 +69,9 @@ private struct StartButton: View {
 
     var body: some View {
         Button(action: action) {
-            Text(title).font(.title2.bold()).frame(maxWidth: .infinity, minHeight: 56)
+            Text(title).font(.ui(28)).frame(maxWidth: .infinity, minHeight: 56)
         }
-        .buttonStyle(.borderedProminent).tint(cGo)
+        .buttonStyle(KeyStyle(fill: cGo))
         .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
     }
 }
@@ -127,13 +127,14 @@ struct ChargeView: View {
     }
 
     var body: some View {
-        Form {
+        List {
             if c.program.state == "running" {
                 RunningPanel(app: app).listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
             } else {
-                setup
+                setup.listRowBackground(cTile)
             }
         }
+        .modifier(TileForm())
         .onAppear {
             guard !ready else { return }   // coming back to the tab keeps what was typed
             ready = true
@@ -180,7 +181,7 @@ struct ChargeView: View {
         } footer: {
             if chem.experimental {
                 Text("⚠ Экспериментально: эта химия проверена только на эмуляторе, не на реальном аккумуляторе. Не отходите от аккумулятора во время заряда.")
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(cPause)
             }
         }
         Section {
@@ -229,16 +230,17 @@ struct ProgramView: View {
     }
 
     var body: some View {
-        Form {
+        List {
             if c.program.state == "running" {
                 RunningPanel(app: app).listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
             } else if c.state.extras == nil {
                 ContentUnavailableView("Программа недоступна", systemImage: "list.number",
                                        description: Text("Нужен DPS-150 с прошивкой из этого проекта версии 0.6.0 или новее и мост, который её поддерживает."))
             } else {
-                editor
+                editor.listRowBackground(cTile)
             }
         }
+        .modifier(TileForm())
         .onChange(of: c.state.extras?.program, initial: true) { sync() }
         .alert("Запустить программу?", isPresented: $ask) {
             Button("Запустить") { app.run { await $0.steps(p, start: true, confirm: true) } }
@@ -248,11 +250,8 @@ struct ProgramView: View {
 
     @ViewBuilder private var editor: some View {
         Section {
-            Picker("Вид", selection: $p.cycles) {
-                Text("Шаги").tag(false)
-                Text("Циклы вкл/выкл").tag(true)
-            }
-            .pickerStyle(.segmented)
+            Segments($p.cycles, [(L("Шаги"), false), (L("Циклы вкл/выкл"), true)], size: 20, height: 44)
+                .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
         }
         if p.cycles {
             Section {
@@ -270,8 +269,8 @@ struct ProgramView: View {
                             .accessibilityLabel(L("Шаг %d", k + 1))
                         NumberRow("Напряжение", step(k, \.v), 0...30, 2, L("В"), compact: true)
                         NumberRow("Время", step(k, \.s), StepProgram.seconds, 1, L("с"), compact: true)
-                        Button { p.steps.remove(at: k) } label: { Image(systemName: "minus.circle.fill").font(.title2) }
-                            .foregroundStyle(cStop).accessibilityLabel(L("Удалить шаг %d", k + 1))
+                        Button { p.steps.remove(at: k) } label: { Image(systemName: "minus.circle.fill").font(.ui(.title2)) }
+                            .foregroundStyle(cBad).accessibilityLabel(L("Удалить шаг %d", k + 1))
                     }
                     .buttonStyle(.borderless)   // otherwise a tap anywhere in the row presses them all
                 }

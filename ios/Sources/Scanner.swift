@@ -48,16 +48,16 @@ struct PairView: View {
 
     var body: some View {
         VStack(spacing: 24) {
-            Image(systemName: "bolt.horizontal.circle").font(.system(size: 80)).foregroundStyle(cV)
-            Text("DPS-150").font(.system(size: 44, weight: .bold))
+            Image(systemName: "bolt.horizontal.circle").font(.system(size: 80)).foregroundStyle(cAccent)
+            Text("DPS-150").font(.ui(48))
             Text("На Mac откройте DPS-150 Control → Настройки → Мост, включите режим моста и отсканируйте QR-код.")
                 .multilineTextAlignment(.center).foregroundStyle(cDim).frame(maxWidth: 520)
             if QRScanner.supported {
                 Button { scanning = true } label: {
                     Label("Сканировать QR-код", systemImage: "qrcode.viewfinder")
-                        .font(.title2.bold()).padding(.horizontal, 24).frame(height: 64)
+                        .font(.ui(.title2)).padding(.horizontal, 24).frame(height: 64)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(KeyStyle(fill: cSelect))
             }
             HStack {
                 TextField("dpsbridge://…", text: $link)

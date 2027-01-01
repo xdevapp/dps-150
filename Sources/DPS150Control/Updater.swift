@@ -10,6 +10,7 @@
 // we open the release page.
 import AppKit
 import DPS150Kit
+import DPSBridgeKit
 import Security
 import SwiftUI
 
@@ -175,7 +176,7 @@ struct UpdateSheet: View {
                 Text(notes).textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(10)
             }
-            .background(cPanel, in: RoundedRectangle(cornerRadius: 8))
+            .background(cTile)
             HStack {
                 if u.installing { ProgressView().controlSize(.small); Text("Загрузка и установка…") }
                 Spacer()
@@ -191,5 +192,7 @@ struct UpdateSheet: View {
         }
         .padding(16)
         .frame(width: 560, height: 420)
+        .background(.black)
+        .modifier(AppLook())
     }
 }

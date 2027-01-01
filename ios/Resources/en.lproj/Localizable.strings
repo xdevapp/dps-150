@@ -27,8 +27,6 @@
 "Забыть мост" = "Forget Bridge";
 "Не гасить экран, пока есть связь" = "Keep the screen on while connected";
 "Готово" = "Done";
-"защиты OK" = "protections OK";
-"Вход %@ В" = "In %@ V";
 "%@ мА·ч" = "%@ mAh";
 "%@ Вт·ч" = "%@ Wh";
 "■ Остановить заряд" = "■ Stop Charging";
@@ -37,8 +35,6 @@
 "В" = "V";
 "А" = "A";
 "Вт" = "W";
-"ВЫХОД ВКЛ" = "OUTPUT ON";
-"ВЫХОД ВЫКЛ" = "OUTPUT OFF";
 "нажмите" = "tap";
 "удерживайте" = "hold";
 "Включить выход при %@ В?" = "Switch the output on at %@ V?";
@@ -47,7 +43,6 @@
 "Стереть" = "Delete";
 "Отмена" = "Cancel";
 "Применить" = "Apply";
-"Окно" = "Window";
 "30 с" = "30 s";
 "1 мин" = "1 min";
 "5 мин" = "5 min";
@@ -112,7 +107,6 @@
 "Программа недоступна" = "No program here";
 "Нужен DPS-150 с прошивкой из этого проекта версии 0.6.0 или новее и мост, который её поддерживает." = "This needs a DPS-150 with the firmware from this project, version 0.6.0 or later, and a bridge that supports it.";
 "Запустить" = "Start";
-"Вид" = "Kind";
 "Шаги" = "Steps";
 "Циклы вкл/выкл" = "On-off cycles";
 "Включён" = "On for";
@@ -143,7 +137,6 @@
 "Свой OVP: %@" = "Own OVP: %@";
 "нет" = "none";
 "Свой OCP: %@" = "Own OCP: %@";
-"ПАУЗА ПРОГРАММЫ" = "PROGRAM PAUSE";
 "0.2C (бережно)" = "0.2C (gentle)";
 "0.5C (стандарт)" = "0.5C (standard)";
 "1C (быстро)" = "1C (fast)";
@@ -170,3 +163,10 @@
 "Запустить программу?" = "Start the program?";
 "Напряжение на выходе будет до %@ В." = "The output voltage will go up to %@ V.";
 "выход выключен" = "output off";
+"Вход" = "Input";
+"Темп." = "Temp.";
+"ВКЛ" = "ON";
+"ВЫКЛ" = "OFF";
+"ЗАРЯД" = "CHARGE";
+"Включить выход" = "Switch the output on";
+"Выключить выход" = "Switch the output off";

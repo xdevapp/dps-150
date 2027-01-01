@@ -16,19 +16,23 @@ struct WifiSetupView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    TextField("Имя сети", text: $ssid).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    SecureField("Пароль", text: $pass)
-                } footer: {
-                    Text("Мост ещё не в вашей сети Wi-Fi. Он сохранит её, перезагрузится и подключится; приложение найдёт его само, когда телефон вернётся в эту же сеть.")
+            List {
+                Group {
+                    Section {
+                        TextField("Имя сети", text: $ssid).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        SecureField("Пароль", text: $pass)
+                    } footer: {
+                        Text("Мост ещё не в вашей сети Wi-Fi. Он сохранит её, перезагрузится и подключится; приложение найдёт его само, когда телефон вернётся в эту же сеть.")
+                    }
+                    Button("Подключить мост к сети") {
+                        app.setupWifi(ssid: ssid.trimmingCharacters(in: .whitespaces), pass: pass)
+                        dismiss()
+                    }
+                    .disabled(ssid.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
-                Button("Подключить мост к сети") {
-                    app.setupWifi(ssid: ssid.trimmingCharacters(in: .whitespaces), pass: pass)
-                    dismiss()
-                }
-                .disabled(ssid.trimmingCharacters(in: .whitespaces).isEmpty)
+                .listRowBackground(cTile)
             }
+            .modifier(TileForm())
             .navigationTitle("Wi-Fi моста")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Позже") { dismiss() } } }
         }
@@ -66,8 +70,8 @@ struct RootView: View {
         }
         .overlay(alignment: .bottom) {
             if let t = app.toast {
-                Text(t).font(.title3.weight(.semibold)).padding(.horizontal, 24).padding(.vertical, 14)
-                    .background(cOff, in: Capsule()).overlay(Capsule().stroke(cV, lineWidth: 2))
+                Text(t).font(.ui(.title3)).foregroundStyle(.white).padding(.horizontal, 20).padding(.vertical, 12)
+                    .background(cSelect)
                     .padding(.bottom, 90).transition(.opacity)
             }
         }
@@ -103,19 +107,19 @@ struct RootView: View {
                         Text("● \(c.state.model ?? "DPS-150") \(c.state.fw ?? "")")
                     }
                 }
-                .font(compact ? .subheadline.bold() : .title2.bold())
+                .font(.ui(compact ? .headline : .title2))
                 .lineLimit(compact ? 1 : 2).minimumScaleFactor(0.6)
-                .foregroundStyle(offline ? .white : c.state.connected ? cOK : cV)
+                .foregroundStyle(offline ? .white : c.state.connected ? cOK : cPause)
                 if offline, let why = app.linkError {
                     // the system's own words for why: selectable, to be copied into a report
-                    Text(why).font(compact ? .caption2 : .caption).foregroundStyle(.white)
+                    Text(why).font(.ui(compact ? .caption2 : .caption)).foregroundStyle(.white)
                         .lineLimit(compact ? 2 : 3).textSelection(.enabled)
                 }
                 // Which bridge, and adding one, live in Settings: here only what changes what
                 // the screen can do. A phone shows the line only when control is refused.
                 if !compact || (!offline && c.role == "view") {
                     Text(app.name(app.current) + (!offline && c.role == "view" ? " · " + L("только просмотр") : ""))
-                        .font(compact ? .caption : .callout).lineLimit(1)
+                        .font(.ui(compact ? .caption : .callout)).lineLimit(1)
                         .foregroundStyle(offline ? .white : cDim)
                 }
             }
@@ -128,15 +132,15 @@ struct RootView: View {
             .accessibilityLabel(L("Настройки"))
             Button { app.run { await $0.estop() } } label: {
                 // 44 pt is the smallest height a finger hits reliably; STOP does not go below it.
-                Text("СТОП").font(.system(size: compact ? 19 : 32, weight: .heavy)).foregroundStyle(.white)
+                Text("СТОП").font(.ui(compact ? 22 : 36).weight(.semibold)).foregroundStyle(.white)
                     .frame(width: compact ? 82 : 150, height: compact ? 44 : 88)
-                    .background(cStop, in: RoundedRectangle(cornerRadius: compact ? 12 : 18))
-                    .overlay(RoundedRectangle(cornerRadius: compact ? 12 : 18).stroke(.white, lineWidth: compact ? 2 : 3))
+                    .background(cStop)
+                    .overlay(Rectangle().strokeBorder(.white, lineWidth: offline ? 2 : 0))
             }
             .accessibilityHint(L("Аварийно выключает выход"))
         }
         .padding(.horizontal, compact ? 12 : 20).padding(.vertical, compact ? 3 : 10)
-        .background(offline ? cBad : Color.black)
+        .background(offline ? cStop : Color.black)
         // While there is no link, ask every few seconds why; the task restarts when the
         // bridge on the screen or the link changes, and a link clears the reason.
         .task(id: "\(app.current) \(offline)") {
@@ -168,12 +172,13 @@ struct AlarmView: View {
 
     var body: some View {
         ZStack {
-            (ok ? cGo : cBad).opacity(ok || flash ? 1 : 0.55).ignoresSafeArea()
+            Color.black.ignoresSafeArea()   // the screen behind must not show through the text
+            (ok ? cGo : cStop).opacity(ok || flash ? 1 : 0.55).ignoresSafeArea()
             VStack(spacing: 24) {
                 Image(systemName: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill").font(.system(size: 120))
-                Text(text).font(.system(size: 44, weight: .bold)).multilineTextAlignment(.center)
+                Text(text).font(.ui(44)).multilineTextAlignment(.center)
                     .minimumScaleFactor(0.5)
-                Text("Нажмите, чтобы закрыть").font(.title2)
+                Text("Нажмите, чтобы закрыть").font(.ui(.title2))
             }
             .foregroundStyle(.white).padding(40)
         }
@@ -192,42 +197,46 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section("Мост") {
-                    if app.clients.count > 1 {
-                        Picker(L("Мост"), selection: $app.current) {
-                            ForEach(Array(app.clients.enumerated()), id: \.offset) { i, b in Text(app.name(i) + " · " + RootView.summary(b)).tag(i) }
+            List {
+                Group {
+                    Section("Мост") {
+                        if app.clients.count > 1 {
+                            Picker(L("Мост"), selection: $app.current) {
+                                ForEach(Array(app.clients.enumerated()), id: \.offset) { i, b in Text(app.name(i) + " · " + RootView.summary(b)).tag(i) }
+                            }
+                        }
+                        LabeledContent("Имя") {
+                            TextField(app.client.bridgeName.isEmpty ? L("Имя") : app.client.bridgeName,
+                                      text: Binding(get: { app.address?.name ?? "" }, set: { app.rename($0) }))
+                                .multilineTextAlignment(.trailing)
+                        }
+                        LabeledContent("Адрес", value: app.address.map { "\($0.host):\($0.port)" } ?? "—")
+                        LabeledContent("Доступ", value: app.client.role == "control" ? L("управление") : L("только просмотр"))
+                        Button { app.adding = true; dismiss() } label: { Label("Добавить мост", systemImage: "plus") }
+                        Button("Забыть мост", role: .destructive) {
+                            app.forget()
+                            dismiss()
                         }
                     }
-                    LabeledContent("Имя") {
-                        TextField(app.client.bridgeName.isEmpty ? L("Имя") : app.client.bridgeName,
-                                  text: Binding(get: { app.address?.name ?? "" }, set: { app.rename($0) }))
-                            .multilineTextAlignment(.trailing)
+                    if let e = app.client.state.extras {
+                        Section {
+                            Picker("Предохранитель", selection: Binding(get: { e.fuse }, set: { x in app.run { await $0.device(fuse: x) } })) {
+                                ForEach(DeviceExtras.fuseOptions, id: \.self) { Text(delay($0)).tag($0) }
+                            }
+                            Picker("Плавный пуск", selection: Binding(get: { e.ramp }, set: { x in app.run { await $0.device(ramp: x) } })) {
+                                ForEach(DeviceExtras.rampOptions, id: \.self) { Text(delay($0)).tag($0) }
+                            }
+                        } header: { Text("Выход прибора") } footer: {
+                            Text("Предохранитель выключает выход, если нагрузка держит ток на ограничении дольше этого времени. Для заряда его нужно выключить.")
+                        }
                     }
-                    LabeledContent("Адрес", value: app.address.map { "\($0.host):\($0.port)" } ?? "—")
-                    LabeledContent("Доступ", value: app.client.role == "control" ? L("управление") : L("только просмотр"))
-                    Button { app.adding = true; dismiss() } label: { Label("Добавить мост", systemImage: "plus") }
-                    Button("Забыть мост", role: .destructive) {
-                        app.forget()
-                        dismiss()
-                    }
-                }
-                if let e = app.client.state.extras {
                     Section {
-                        Picker("Предохранитель", selection: Binding(get: { e.fuse }, set: { x in app.run { await $0.device(fuse: x) } })) {
-                            ForEach(DeviceExtras.fuseOptions, id: \.self) { Text(delay($0)).tag($0) }
-                        }
-                        Picker("Плавный пуск", selection: Binding(get: { e.ramp }, set: { x in app.run { await $0.device(ramp: x) } })) {
-                            ForEach(DeviceExtras.rampOptions, id: \.self) { Text(delay($0)).tag($0) }
-                        }
-                    } header: { Text("Выход прибора") } footer: {
-                        Text("Предохранитель выключает выход, если нагрузка держит ток на ограничении дольше этого времени. Для заряда его нужно выключить.")
+                        Toggle("Не гасить экран, пока есть связь", isOn: $app.keepAwake).tint(cGo)
                     }
                 }
-                Section {
-                    Toggle("Не гасить экран, пока есть связь", isOn: $app.keepAwake)
-                }
+                .listRowBackground(cTile)
             }
+            .modifier(TileForm())
             .navigationTitle("Настройки")
             .toolbar { Button("Готово") { dismiss() } }
         }
@@ -235,6 +244,13 @@ struct SettingsView: View {
 }
 
 // ---- console -------------------------------------------------------------
+
+/// A list of fields on black with square rows; a Form would round them.
+struct TileForm: ViewModifier {
+    func body(content: Content) -> some View {
+        content.listStyle(.grouped).scrollContentBackground(.hidden).background(.black)
+    }
+}
 
 struct ConsoleView: View {
     let app: AppState
@@ -287,87 +303,61 @@ struct ConsoleView: View {
         .background(Color.black)
     }
 
-    private func readout(_ v: Double?, _ dec: Int, _ unit: String, _ color: Color, _ size: CGFloat) -> some View {
-        HStack(alignment: .lastTextBaseline, spacing: 10) {
-            Spacer(minLength: 0)
-            Text(fmt(live ? v : nil, dec))
-                .font(.system(size: size, weight: .semibold, design: .monospaced))
-                .minimumScaleFactor(0.3).lineLimit(1)
-            Text(unit).font(.system(size: size * 0.4, weight: .medium))
-        }
-        .foregroundStyle(live ? color : cDim)
-        .padding(.horizontal, 20)
-        .frame(maxWidth: .infinity, maxHeight: size * 1.25)
-        .background(cPanel, in: RoundedRectangle(cornerRadius: 18))
-        .accessibilityElement(children: .combine)
-    }
-
-    private func chip(_ text: String, _ bg: Color, _ fg: Color = Color(hex: 0x101010)) -> some View {
-        Text(text).font(compact ? .subheadline.bold() : .title3.bold()).foregroundStyle(fg)
-            .lineLimit(1).minimumScaleFactor(0.6)
-            .frame(maxWidth: .infinity, minHeight: compact ? 28 : 40)
-            .background(bg, in: Capsule())
+    /// A program in its pause: the output is off and will come back by itself.
+    private var panel: (state: PanelState, title: String) {
+        guard live else { return (.off, "—") }
+        if let p = s.protection, !p.isEmpty { return (.fault, "⚠ " + p) }
+        let running = c.program.state == "running"
+        if running && c.program.kind != "steps" { return (.charge, L("ЗАРЯД")) }
+        if s.output { return (.on, L("ВКЛ")) }
+        return running ? (.pause, L("ПАУЗА")) : (.off, L("ВЫКЛ"))
     }
 
     private var meter: some View {
-        let tm = c.tm
-        return VStack(spacing: compact ? 6 : 10) {
-            readout(tm?.v, 3, "V", cV, compact ? 60 : 130)
-            readout(tm?.i, 3, "A", cI, compact ? 60 : 130)
-            readout(tm?.p, 2, "W", cP, compact ? 32 : 64)
-            HStack(spacing: 8) {
-                if live && s.output { chip("ON", cOK) } else if live && c.program.kind == "steps" && c.program.state == "running" { chip(L("ПАУЗА"), cV) } else { chip("OFF", cOff, cDim) }
-                if live, let mode = tm?.mode {
-                    if s.output { chip(mode, mode == "CC" ? cI : cV) } else { chip(mode, cOff, cDim) }
-                } else {
-                    chip("—", cOff, cDim)
-                }
-                switch live ? s.protection : nil {
-                case nil: chip("—", cOff, cDim)
-                case "": chip(L("защиты OK"), Color(hex: 0x24402e), cOK)
-                case let p?: chip("⚠ \(p)", cBad, .white)
-                }
+        let tm = live ? c.tm : nil
+        let size: CGFloat = compact ? 17 : 26
+        return VStack(spacing: tileGap) {
+            MainPanel(panel.state, title: panel.title, mode: live && s.output ? tm?.mode ?? "" : "", notes: [],
+                      volts: fmt(tm?.v, 3), amps: fmt(tm?.i, 3), digits: compact ? 84 : 150)
+            HStack(spacing: tileGap) {
+                Tile("", fmt(tm?.p, 2) + " " + L("Вт"), size: size)
+                Tile("", L("%@ мА·ч", fmt(tm?.ah.map { $0 * 1000 }, 0)), size: size)
+                Tile("", L("%@ Вт·ч", fmt(tm?.wh, 2)), size: size)
             }
-            HStack {
-                Text(L("Вход %@ В", fmt(tm?.vin, 1)))
-                Spacer()
-                Text("\(fmt(tm?.temp, 0)) °C")
-                Spacer()
-                Text(L("%@ мА·ч", fmt(tm?.ah.map { $0 * 1000 }, 0)))
-                Spacer()
-                Text(L("%@ Вт·ч", fmt(tm?.wh, 2)))
+            HStack(spacing: tileGap) {
+                Tile(L("Вход"), fmt(tm?.vin, 1) + " " + L("В"), size: size)
+                Tile(L("Темп."), fmt(tm?.temp, 0) + " °C", size: size)
             }
-            .font(.system(size: compact ? 13 : 18, design: .monospaced)).foregroundStyle(cDim)
-            .lineLimit(1).minimumScaleFactor(0.6)
         }
     }
 
     /// presetColumns 0 — a button that opens the presets; inline — one-row setpoints (a phone on its side).
     private func controls(presetColumns: Int, inline: Bool = false) -> some View {
         VStack(spacing: compact ? 8 : 12) {
-            OutputButton(app: app, compact: compact, short: inline)
             if c.program.state == "running" {
-                RunningPanel(app: app)
+                RunningPanel(app: app)   // its button stops the output as well
             } else {
+                OutputButton(app: app, compact: compact, short: inline)
                 Setpoint(app: app, compact: compact, inline: inline, title: L("Напряжение"), unit: L("В"),
-                         value: s.vset, hi: vMax, dec: 2, steps: [0.01, 0.1, 1], color: cV) { await $0.set(v: $1) }
+                         value: s.vset, hi: vMax, dec: 2, steps: [0.01, 0.1, 1]) { await $0.set(v: $1) }
                 Setpoint(app: app, compact: compact, inline: inline, title: L("Ток"), unit: L("А"),
-                         value: s.iset, hi: iMax, dec: 3, steps: [0.001, 0.01, 0.1], color: cI) { await $0.set(i: $1) }
+                         value: s.iset, hi: iMax, dec: 3, steps: [0.001, 0.01, 0.1]) { await $0.set(i: $1) }
                 if presetColumns > 0 {
                     PresetGrid(app: app, columns: presetColumns, cell: 64)
                 } else {
                     Button { presetsSheet = true } label: {
-                        Label("Пресеты", systemImage: "square.grid.3x2.fill").font(.headline)
-                            .frame(maxWidth: .infinity, minHeight: inline ? 40 : 48)
+                        Label("Пресеты", systemImage: "square.grid.3x2.fill").font(.ui(.title3))
+                            .frame(maxWidth: .infinity, minHeight: inline ? 34 : 40)
                     }
-                    .buttonStyle(.bordered).buttonBorderShape(.roundedRectangle(radius: 14)).tint(cDim)
+                    .buttonStyle(KeyStyle())
                     .sheet(isPresented: $presetsSheet) {
                         VStack(spacing: 14) {
-                            Text("Пресеты").font(.title2.bold())
+                            Text("Пресеты").font(.ui(.title2))
                             PresetGrid(app: app, columns: 2, cell: 76) { presetsSheet = false }
-                            Text("Нажмите — применить, удерживайте — изменить").font(.callout).foregroundStyle(cDim)
+                            Text("Нажмите — применить, удерживайте — изменить").font(.ui(.callout)).foregroundStyle(cDim)
                         }
                         .padding(20)
+                        .frame(maxHeight: .infinity).presentationBackground(.black)
                         .presentationDetents([.medium, .large])
                     }
                 }
@@ -413,17 +403,17 @@ struct PresetGrid: View {
     private func preset(_ n: Int) -> [Double]? { s.presets.count >= n ? s.presets[n - 1] : nil }
 
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns), spacing: 8) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: tileGap), count: columns), spacing: tileGap) {
             ForEach(1...6, id: \.self) { n in
                 VStack(spacing: 2) {
-                    Text("M\(n)").font(.title3.bold())
+                    Text("M\(n)").font(.ui(.title3))
                     Text(preset(n).map { String(format: "%.2fV %.2fA", $0[0], $0[1]) } ?? "—")
-                        .font(.system(size: 15, design: .monospaced)).foregroundStyle(cDim)
+                        .font(.ui(17)).monospacedDigit().foregroundStyle(cDim)
                         .lineLimit(1).minimumScaleFactor(0.6)
                 }
                 .frame(maxWidth: .infinity, minHeight: cell)
-                .background(cOff, in: RoundedRectangle(cornerRadius: 14))
-                .contentShape(RoundedRectangle(cornerRadius: 14))
+                .background(cTile)
+                .contentShape(Rectangle())
                 .onTapGesture {
                     app.run { await $0.applyPreset(n) }
                     applied()
@@ -474,12 +464,7 @@ struct OutputButton: View {
     @State private var pressing = false
     @State private var confirm = false
 
-    /// A program in its pause counts as on: the output will come back by itself, and a tap stops it.
-    private var paused: Bool {
-        let c = app.client
-        return !c.state.output && c.program.kind == "steps" && c.program.state == "running"
-    }
-    private var on: Bool { app.client.state.output || paused }
+    private var on: Bool { app.client.state.output }
 
     /// Holding the button for its whole bar is the confirmation: a second question after it
     /// asked the same thing twice. Only a switch-on without a hold (VoiceOver's action) is
@@ -493,8 +478,8 @@ struct OutputButton: View {
 
     var body: some View {
         VStack(spacing: 4) {
-            Text(paused ? "ПАУЗА ПРОГРАММЫ" : on ? "ВЫХОД ВКЛ" : "ВЫХОД ВЫКЛ").font(.system(size: compact ? 26 : 34, weight: .heavy))
-            Text(on ? "нажмите" : "удерживайте").font(compact ? .subheadline : .title3)
+            Text(on ? "Выключить выход" : "Включить выход").font(.ui(compact ? 28 : 38))
+            Text(on ? "нажмите" : "удерживайте").font(.ui(compact ? .subheadline : .title3))
         }
         .foregroundStyle(.white)
         .frame(maxWidth: .infinity, minHeight: short ? 60 : compact ? 80 : 116)
@@ -506,8 +491,7 @@ struct OutputButton: View {
             }
         }
         .background(on ? cStop : cGo)
-        .clipShape(RoundedRectangle(cornerRadius: 22))
-        .contentShape(RoundedRectangle(cornerRadius: 22))
+        .contentShape(Rectangle())
         .onTapGesture { if on { app.run { await $0.output(false) } } }
         .onLongPressGesture(minimumDuration: 0.6, perform: { if !on { turnOn(confirmed: true) } },
                             onPressingChanged: { pressing = $0 && !on })
@@ -532,7 +516,6 @@ struct Setpoint: View {
     let hi: Double
     let dec: Int
     let steps: [Double]
-    let color: Color
     let send: @MainActor (BridgeClient, Double) async -> Ack
 
     /// What we asked for and the bridge has not confirmed yet: fast taps add up from it,
@@ -559,27 +542,27 @@ struct Setpoint: View {
     private var number: some View {
         Button { keypad = true } label: {
             Text(fmt(pending ?? value, dec) + " " + unit)
-                .font(.system(size: inline ? 24 : compact ? 32 : 44, weight: .semibold, design: .monospaced))
+                .font(.ui(inline ? 26 : compact ? 34 : 48)).monospacedDigit()
                 .lineLimit(1).minimumScaleFactor(0.6)
-                .foregroundStyle(color).frame(minHeight: compact ? 44 : 60)
+                .foregroundStyle(.white).frame(minHeight: compact ? 44 : 60)
         }
         .accessibilityLabel(title)
         .accessibilityValue(fmt(pending ?? value, dec) + " " + unit)
     }
 
     private var bumps: some View {
-        HStack(spacing: compact ? 4 : 8) {
+        HStack(spacing: tileGap) {
             ForEach(steps.reversed().map { -$0 } + steps, id: \.self) { d in
                 // own background instead of .bordered: its padding does not leave room for "+0.001" on a phone
                 Button { if let base = pending ?? value { commit(base + d) } } label: {
-                    Text(label(d)).font((compact ? Font.callout : .title2).weight(.semibold).monospacedDigit())
+                    Text(label(d)).font(.ui(compact ? .title3 : .title).monospacedDigit())
                         .lineLimit(1).minimumScaleFactor(0.5)
                         .padding(.horizontal, 2)
                         .frame(maxWidth: .infinity, minHeight: inline ? 44 : compact ? 48 : 60)
-                        .background(color.opacity(0.22), in: RoundedRectangle(cornerRadius: 12))
-                        .contentShape(RoundedRectangle(cornerRadius: 12))
+                        .background(cTile)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).foregroundStyle(color)
+                .buttonStyle(.plain).foregroundStyle(cText)
                 .accessibilityLabel(title + " " + label(d))
             }
         }
@@ -588,23 +571,22 @@ struct Setpoint: View {
     var body: some View {
         Group {
             if inline {
-                HStack(spacing: 8) {
-                    number.frame(width: 108, alignment: .trailing)
+                HStack(spacing: tileGap) {
+                    number.padding(.horizontal, 6).frame(width: 108, alignment: .trailing).background(cTile)
                     bumps
                 }
             } else {
-                VStack(spacing: 8) {
+                VStack(spacing: tileGap) {
                     HStack(alignment: .firstTextBaseline) {
-                        Text(title).font(compact ? .body : .title3).foregroundStyle(cDim)
+                        Text(title).font(.ui(compact ? .title3 : .title)).foregroundStyle(cDim)
                         Spacer()
                         number
                     }
+                    .padding(.horizontal, 10).background(cTile)
                     bumps
                 }
             }
         }
-        .padding(inline ? 6 : compact ? 10 : 14)
-        .background(cPanel, in: RoundedRectangle(cornerRadius: 18))
         .sheet(isPresented: $keypad) {
             Keypad(title: title, unit: unit, hi: hi) { commit($0) }
         }
@@ -632,32 +614,33 @@ struct Keypad: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            Text(title + L(", до %@ %@", fmt(hi, 2), unit)).font(.title3).foregroundStyle(cDim)
+            Text(title + L(", до %@ %@", fmt(hi, 2), unit)).font(.ui(.title3)).foregroundStyle(cDim)
             Text((text.isEmpty ? "—" : text) + " " + unit)
-                .font(.system(size: 56, weight: .semibold, design: .monospaced))
-                .foregroundStyle(text.isEmpty || number != nil ? Color.primary : cBad)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
+                .font(.ui(64)).monospacedDigit()
+                .foregroundStyle(text.isEmpty || number != nil ? .white : cBad)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: tileGap), count: 3), spacing: tileGap) {
                 ForEach(["7", "8", "9", "4", "5", "6", "1", "2", "3", ".", "0", "⌫"], id: \.self) { k in
                     Button { key(k) } label: {
-                        Text(k).font(.system(size: 34, weight: .medium)).frame(maxWidth: .infinity, minHeight: 72)
+                        Text(k).font(.ui(38)).frame(maxWidth: .infinity, minHeight: 66)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(KeyStyle())
                     .accessibilityLabel(k == "⌫" ? L("Стереть") : k)
                 }
             }
-            HStack(spacing: 10) {
-                Button { dismiss() } label: { Text("Отмена").font(.title2).frame(maxWidth: .infinity, minHeight: 64) }
-                    .buttonStyle(.bordered)
+            HStack(spacing: tileGap) {
+                Button { dismiss() } label: { Text("Отмена").font(.ui(.title2)).frame(maxWidth: .infinity, minHeight: 58) }
+                    .buttonStyle(KeyStyle())
                 Button {
                     if let number { apply(number) }
                     dismiss()
-                } label: { Text("Применить").font(.title2.bold()).frame(maxWidth: .infinity, minHeight: 64) }
-                    .buttonStyle(.borderedProminent)
+                } label: { Text("Применить").font(.ui(.title2)).frame(maxWidth: .infinity, minHeight: 58) }
+                    .buttonStyle(KeyStyle(fill: cSelect))
                     .disabled(number == nil)
             }
         }
         .padding(24)
         .frame(maxWidth: 460)
+        .presentationBackground(.black)
         .presentationDetents([.height(640), .large])
     }
 }
@@ -713,6 +696,7 @@ struct PlotView: View {
         }
         .chartYScale(domain: (lo - pad)...(hi + pad))
         .chartYAxisLabel(unit)
+        .chartPlotStyle { $0.background(.black) }
         .accessibilityLabel(unit)
     }
 
@@ -722,21 +706,18 @@ struct PlotView: View {
             // a phone in portrait: the window picker gets its own row
             let bar = hsc == .compact ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
             bar {
-                Picker("Окно", selection: $window) {
-                    ForEach(Self.windows, id: \.1) { Text(LocalizedStringKey($0.0)).tag($0.1) }
-                }
-                .pickerStyle(.segmented)
-                HStack(spacing: 12) {
+                Segments($window, Self.windows.map { (L($0.0), $0.1) }, size: hsc == .compact ? 17 : 22, height: hsc == .compact ? 44 : 60)
+                HStack(spacing: tileGap) {
                 Button { frozen = frozen == nil ? app.client.history : nil } label: {
                     Label(frozen == nil ? "Пауза" : "Дальше", systemImage: frozen == nil ? "pause.fill" : "play.fill")
-                        .frame(minWidth: 110, maxWidth: hsc == .compact ? .infinity : nil, minHeight: hsc == .compact ? 44 : 60)
+                        .frame(minWidth: 110, maxWidth: hsc == .compact ? .infinity : nil, minHeight: hsc == .compact ? 34 : 50)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(KeyStyle())
                 ShareLink(item: CSVFile(rows: app.client.history), preview: SharePreview("dps150.csv")) {
                     Label("CSV", systemImage: "square.and.arrow.up")
-                        .frame(minWidth: 90, maxWidth: hsc == .compact ? .infinity : nil, minHeight: hsc == .compact ? 44 : 60)
+                        .frame(minWidth: 90, maxWidth: hsc == .compact ? .infinity : nil, minHeight: hsc == .compact ? 34 : 50)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(KeyStyle())
                 }
             }
             if pts.isEmpty {

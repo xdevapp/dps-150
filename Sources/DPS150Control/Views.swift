@@ -7,22 +7,6 @@ import DPSBridgeKit
 import SwiftUI
 import UserNotifications
 
-extension Color {
-    init(hex: UInt32) {
-        self.init(red: Double(hex >> 16 & 0xFF) / 255, green: Double(hex >> 8 & 0xFF) / 255,
-                  blue: Double(hex & 0xFF) / 255)
-    }
-}
-
-let cV = Color(hex: 0xf5c542)     // voltage
-let cI = Color(hex: 0x38c6f4)     // current
-let cP = Color(hex: 0xe86bd8)     // power
-let cOK = Color(hex: 0x3ecf6e)
-let cBad = Color(hex: 0xff5a5a)
-let cDim = Color(hex: 0x8a8f98)
-let cOff = Color(hex: 0x2a2d33)
-let cPanel = Color(hex: 0x15171b)
-
 func fmt(_ v: Double?, _ dec: Int, _ unit: String = "") -> String {
     v.map { String(format: "%.\(dec)f", $0) + (unit.isEmpty ? "" : " " + L(unit)) } ?? "—"
 }
@@ -87,8 +71,9 @@ func adoptSettingsOfOldIdentifier() {
     var body: some Scene {
         Window(appName, id: "main") {
             ContentView(m: .shared)
-                .preferredColorScheme(.dark)
+                .modifier(AppLook())
                 .frame(minWidth: 1160, minHeight: 800)
+                .background(.black)
         }
         .commands {
             CommandGroup(after: .appInfo) {
@@ -101,8 +86,9 @@ func adoptSettingsOfOldIdentifier() {
         }
         Settings {
             SettingsView(m: .shared)
-                .preferredColorScheme(.dark)
-                .frame(width: 700, height: 560)
+                .modifier(AppLook())
+                .frame(width: 700, height: 600)
+                .background(.black)
         }
         MenuBarExtra(appName, systemImage: "bolt.horizontal.circle", isInserted: .constant(AppModel.shared.bridgeOn)) {
             BridgeMenu(m: .shared)
@@ -148,6 +134,19 @@ private func qrImage(_ text: String) -> NSImage? {
 
 // ---- small widgets -------------------------------------------------------
 
+/// What every window of the app shares, see Theme.swift.
+struct AppLook: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .font(.ui(15))
+            .foregroundStyle(cText)
+            .tint(cAccent)
+            .buttonStyle(KeyStyle())
+            .groupBoxStyle(TileGroupStyle())
+            .preferredColorScheme(.dark)
+    }
+}
+
 /// Numeric field with a stepper; the value is always clamped to range.
 struct NumField: View {
     @Binding var value: Double
@@ -162,8 +161,11 @@ struct NumField: View {
                               set: { value = min(max($0, range.lowerBound), range.upperBound) })
         HStack(spacing: 4) {
             TextField("", value: clamped, format: .number.precision(.fractionLength(decimals)))
+                .textFieldStyle(.plain)
                 .multilineTextAlignment(.trailing)
                 .monospacedDigit()
+                .padding(.horizontal, 6).padding(.vertical, 3)
+                .background(.black)
                 .frame(minWidth: 70)
                 .onSubmit(onCommit)
             Text(LocalizedStringKey(unit)).foregroundStyle(cDim)
@@ -179,7 +181,6 @@ struct BigSetpoint: View {
     let range: ClosedRange<Double>
     let decimals: Int
     let unit: String
-    let color: Color
     let onSubmit: () -> Void
     let onBump: () -> Void
 
@@ -196,17 +197,17 @@ struct BigSetpoint: View {
             TextField(L(label), value: clamped, format: .number.precision(.fractionLength(decimals)))
                 .textFieldStyle(.plain)
                 .multilineTextAlignment(.trailing)
-                .font(.system(size: 28, weight: .semibold, design: .monospaced))
-                .foregroundStyle(color)
+                .font(.ui(32)).monospacedDigit()
+                .foregroundStyle(.white)
                 .padding(.horizontal, 8).padding(.vertical, 4)
-                .background(cPanel, in: RoundedRectangle(cornerRadius: 8))
+                .background(.black)
                 .onSubmit(onSubmit)
-            Text(LocalizedStringKey(unit)).font(.system(size: 16)).foregroundStyle(cDim).frame(width: 16)
+            Text(LocalizedStringKey(unit)).font(.ui(18)).foregroundStyle(cDim).frame(width: 16)
             ForEach([-1.0, 1.0], id: \.self) { dir in
                 Button { bump(dir) } label: {
                     Image(systemName: dir < 0 ? "chevron.down" : "chevron.up")
-                        .font(.system(size: 18, weight: .bold))
-                        .frame(width: 34, height: 30)
+                        .font(.system(size: 16, weight: .bold))
+                        .frame(width: 22, height: 30)
                 }
                 .buttonRepeatBehavior(.enabled)
                 .help("Шаг 0.1, с ⌥ — 0.01")
@@ -249,21 +250,10 @@ struct ProtectionsGrid: View {
     }
 }
 
-private func chip(_ text: String, _ bg: Color, _ fg: Color = Color(hex: 0x101010)) -> some View {
-    Text(text).fontWeight(.bold).foregroundStyle(fg)
-        .frame(maxWidth: .infinity).padding(.vertical, 2)
-        .background(bg, in: Capsule())
-}
-
-private func readout(_ v: Double?, _ dec: Int, _ unit: String, _ color: Color, size: CGFloat = 44) -> some View {
-    HStack(alignment: .lastTextBaseline) {
-        Spacer()
-        Text(fmt(v, dec)).font(.system(size: size, weight: .semibold, design: .monospaced))
-        Text(unit).font(.system(size: size * 0.45))
-    }
-    .foregroundStyle(color)
-    .padding(.horizontal, 14).padding(.vertical, 6)
-    .background(cPanel, in: RoundedRectangle(cornerRadius: 10))
+/// The one big action of a screen.
+private func bigKey(_ text: String, stop: Bool, _ action: @escaping () -> Void) -> some View {
+    Button(action: action) { Text(text).font(.ui(22)).frame(maxWidth: .infinity).padding(6) }
+        .buttonStyle(KeyStyle(fill: stop ? cStop : cGo))
 }
 
 // ---- main window ---------------------------------------------------------
@@ -277,10 +267,10 @@ struct ContentView: View {
     private var iMax: Double { s.maxCurrent.flatMap { $0 > 0 ? ($0 * 1000).rounded() / 1000 : nil } ?? 5.1 }
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 8) {
             connectionBar
-            HStack(alignment: .top, spacing: 12) {
-                VStack(spacing: 8) {
+            HStack(alignment: .top, spacing: 8) {
+                VStack(spacing: tileGap) {
                     meter
                     switch m.tab {
                     case 1: chargeControls
@@ -289,14 +279,14 @@ struct ContentView: View {
                     }
                     Spacer()
                 }
-                .frame(width: 340)
-                VStack(spacing: 10) {
+                .frame(width: 360)
+                VStack(spacing: 8) {
                     if m.tab == 1 { chargeSetup }
                     if m.tab == 2 { ProgramEditor(m: m, vMax: vMax) }
                     plotPane
                 }
             }
-            Text(m.status).font(.callout).foregroundStyle(cDim)
+            Text(m.status).foregroundStyle(cDim)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(12)
@@ -320,12 +310,7 @@ struct ContentView: View {
             Button(m.connected ? L("Отключить") : L("Подключить")) { m.toggleConnection() }
             Text(m.connLabel).foregroundStyle(m.connColor)
             Spacer()
-            Picker("", selection: $m.tab) {
-                Text("Блок питания").tag(0)
-                Text("Зарядник").tag(1)
-                Text("Программа").tag(2)
-            }
-            .pickerStyle(.segmented).labelsHidden().frame(width: 330)
+            Segments($m.tab, [(L("Блок питания"), 0), (L("Зарядник"), 1), (L("Программа"), 2)]).frame(width: 360)
             SettingsLink { Image(systemName: "gearshape") }
                 .help("Настройки: защиты и прибор (⌘,)")
         }
@@ -333,57 +318,38 @@ struct ContentView: View {
 
     // ---- left column: readings and controls ----------------------------------
 
+    private var fault: String? { s.protection.flatMap { $0.isEmpty ? nil : $0 } }
+
+    private var panel: (state: PanelState, title: String) {
+        if let fault { return (.fault, "⚠ " + fault) }
+        if m.charging { return (.charge, L("ЗАРЯД")) }
+        if s.outputOn { return (.on, L("ВКЛ")) }
+        return m.progRunning ? (.pause, L("ПАУЗА")) : (.off, L("ВЫКЛ"))
+    }
+
     @ViewBuilder private var meter: some View {
-            readout(s.outVoltage, 3, "V", cV)
-            readout(s.outCurrent, 3, "A", cI)
-            readout(s.outPower, 2, "W", cP, size: 30)
-
-            HStack {
-                if s.outputOn { chip("ON", cOK) } else if m.progRunning { chip(L("ПАУЗА"), cV) } else { chip("OFF", cOff, cDim) }
-                if let mode = s.mode {
-                    if s.outputOn { chip(mode, mode == "CC" ? cI : cV) } else { chip(mode, cOff, cDim) }
-                } else {
-                    chip("—", cOff, cDim)
-                }
-                switch s.protection {
-                case nil: chip("—", cOff, cDim)
-                case "": chip(L("защиты OK"), Color(hex: 0x24402e), cOK)
-                case let p?: chip("⚠ \(p)", cBad, .white)
-                }
-            }
-
-            Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 4) {
-                GridRow {
-                    Text("Вход:").foregroundStyle(cDim)
-                    Text(fmt(s.inputVoltage, 2, "В"))
-                    Text("Темп.:").foregroundStyle(cDim)
-                    Text(fmt(s.temperature, 1, "°C"))
-                }
-                GridRow {
-                    Text("Ёмкость:").foregroundStyle(cDim)
-                    Text(s.capacityAh.map { $0 < 1 ? fmt($0 * 1000, 0, "мА·ч") : fmt($0, 3, "А·ч") } ?? "—")
-                    Text("Энергия:").foregroundStyle(cDim)
-                    Text(fmt(s.energyWh, 3, "Вт·ч"))
-                }
-                GridRow {
-                    Text("Уставка:").foregroundStyle(cDim)
-                    Text(s.setVoltage == nil ? "—" : L("%@ В / %@ А", fmt(s.setVoltage, 2), fmt(s.setCurrent, 3)))
-                    Text("Вкл.:").foregroundStyle(cDim)
-                    Text(m.outOnSince.map { fmtDur(monotonic() - $0) } ?? "—")
-                }
-            }
-            .font(.system(size: 12, design: .monospaced))
-            .frame(maxWidth: .infinity, alignment: .leading)
+        MainPanel(panel.state, title: panel.title, mode: s.outputOn ? s.mode ?? "" : "",
+                  notes: ["OVP " + fmt(s.ovp, 2, "В"), "OCP " + fmt(s.ocp, 2, "А"),
+                          m.outOnSince.map { fmtDur(monotonic() - $0) } ?? "00:00"],
+                  volts: fmt(s.outVoltage, 3), amps: fmt(s.outCurrent, 3), digits: 64)
+            .fixedSize(horizontal: false, vertical: true)
+        HStack(spacing: tileGap) {
+            Tile(L("Уст. V"), fmt(s.setVoltage, 2, "В"))
+            Tile(L("Уст. I"), fmt(s.setCurrent, 3, "А"))
+        }
+        HStack(spacing: tileGap) {
+            Tile("", fmt(s.outPower, 2, "Вт"))
+            Tile("", s.capacityAh.map { $0 < 1 ? fmt($0 * 1000, 0, "мА·ч") : fmt($0, 3, "А·ч") } ?? "—")
+            Tile("", fmt(s.energyWh, 3, "Вт·ч"))
+        }
+        HStack(spacing: tileGap) {
+            Tile(L("Вход"), fmt(s.inputVoltage, 2, "В"))
+            Tile(L("Темп."), fmt(s.temperature, 1, "°C"))
+        }
     }
 
     @ViewBuilder private var supplyControls: some View {
-            Button { m.toggleOutput() } label: {
-                Text(s.outputOn ? L("ВЫХОД: ВКЛ") : m.progRunning ? L("ПАУЗА ПРОГРАММЫ: СТОП") : L("ВЫХОД: ВЫКЛ"))
-                    .font(.system(size: 18, weight: .bold))
-                    .frame(maxWidth: .infinity).padding(8)
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(m.outputBusy ? Color(hex: 0xc0392b) : Color(hex: 0x2e7d4f))
+            bigKey(m.progRunning ? L("■ Остановить программу") : m.outputBusy ? L("Выключить выход") : L("Включить выход"), stop: m.outputBusy) { m.toggleOutput() }
             .keyboardShortcut(.return, modifiers: .command)
             .help("⌘↩ — переключить выход")
             .disabled(!m.connected)
@@ -391,9 +357,9 @@ struct ContentView: View {
             GroupBox("Уставки") {
                 VStack(spacing: 6) {
                     BigSetpoint(label: "Напряжение", value: $m.spV, range: 0...vMax, decimals: 2, unit: "В",
-                                color: cV, onSubmit: m.applySetpoints, onBump: m.applySetpointsSoon)
+                                onSubmit: m.applySetpoints, onBump: m.applySetpointsSoon)
                     BigSetpoint(label: "Ток", value: $m.spI, range: 0...iMax, decimals: 3, unit: "А",
-                                color: cI, onSubmit: m.applySetpoints, onBump: m.applySetpointsSoon)
+                                onSubmit: m.applySetpoints, onBump: m.applySetpointsSoon)
                     Button { m.applySetpoints() } label: { Text("Установить").frame(maxWidth: .infinity) }
                         .disabled(!m.connected)
                 }
@@ -401,14 +367,13 @@ struct ContentView: View {
             }
 
             GroupBox("Пресеты M1–M6 (клик — применить, правый клик — записать)") {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 2)) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: tileGap), count: 2), spacing: tileGap) {
                     ForEach(1...6, id: \.self) { n in
                         Button { m.loadPreset(n) } label: {
                             Text(s.presets.count >= n
                                  ? String(format: "M%d  %.2fV %.3fA", n, s.presets[n - 1].v, s.presets[n - 1].i)
                                  : "M\(n)")
-                                .font(.system(size: 11, design: .monospaced))
-                                .frame(maxWidth: .infinity)
+                                .monospacedDigit().frame(maxWidth: .infinity)
                         }
                         .contextMenu {
                             Button(L("Записать %.2f В / %.3f А в M%d", m.spV, m.spI, n)) {
@@ -430,17 +395,11 @@ struct ContentView: View {
 
     /// Everything here is done by the device itself: the app writes the program and presses start.
     @ViewBuilder private var programControls: some View {
-        Button { m.toggleProgram() } label: {
-            Text(m.progRunning ? L("■ Остановить программу") : L("▶ Запустить программу"))
-                .font(.system(size: 18, weight: .bold))
-                .frame(maxWidth: .infinity).padding(8)
-        }
-        .buttonStyle(.borderedProminent)
-        .tint(m.progRunning ? Color(hex: 0xc0392b) : Color(hex: 0x2e7d4f))
+        bigKey(m.progRunning ? L("■ Остановить программу") : L("▶ Запустить программу"), stop: m.progRunning) { m.toggleProgram() }
         .disabled(m.extras == nil || m.charging)
-        Text(m.progStatus).font(.system(size: 15)).frame(maxWidth: .infinity, alignment: .leading)
+        Text(m.progStatus).font(.ui(17)).frame(maxWidth: .infinity, alignment: .leading)
         Text("Программу выполняет сам прибор: она продолжится, даже если закрыть приложение или вынуть кабель. Остановить её можно здесь или кнопкой RUN на приборе. Ток ограничен текущей уставкой тока. Во время паузы выход выключен, но включится сам.")
-            .font(.caption).foregroundStyle(cDim)
+            .font(.ui(13)).foregroundStyle(cDim)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -462,6 +421,7 @@ struct ContentView: View {
                 .foregroundStyle(color)
                 .lineStyle(StrokeStyle(lineWidth: 2))
         }
+        .chartPlotStyle { $0.background(.black) }
         .chartXScale(domain: xDomain)
         .chartYScale(domain: .automatic(includesZero: false))
         .chartYAxisLabel(L(unit))
@@ -479,12 +439,12 @@ struct ContentView: View {
                 Spacer()
                 Button("Очистить") { m.clearPlot() }
                 Button(m.recording ? L("■ Идёт запись") : L("● Запись CSV")) { m.toggleRecording() }
-                    .foregroundStyle(m.recording ? cBad : .primary)
+                    .buttonStyle(KeyStyle(fill: m.recording ? cStop : nil))
             }
             chart(\.v, cV, "В")
             chart(\.i, cI, "А")
             if m.showPower { chart(\.p, cP, "Вт") }
-            Text("время, с").font(.caption).foregroundStyle(cDim)
+            Text("время, с").font(.ui(13)).foregroundStyle(cDim)
         }
     }
 
@@ -494,12 +454,7 @@ struct ContentView: View {
         HStack(alignment: .top, spacing: 10) {
             GroupBox("Заряд АКБ") {
                 Grid(alignment: .leading, verticalSpacing: 6) {
-                    Picker("", selection: $m.chChem) {
-                        ForEach(chemistries.indices, id: \.self) {
-                            Text(LocalizedStringKey(chemistries[$0].name)).tag($0)
-                        }
-                    }
-                    .pickerStyle(.segmented).labelsHidden().gridCellColumns(2)
+                    Segments($m.chChem, chemistries.indices.map { (L(chemistries[$0].name), $0) }).gridCellColumns(2)
                     if m.isNiMH {
                         GridRow {
                             Text("Число банок")
@@ -564,25 +519,19 @@ struct ContentView: View {
     }
 
     @ViewBuilder private var chargeControls: some View {
-        Button { m.toggleCharge() } label: {
-            Text(m.charging ? L("■ Остановить заряд") : L("▶ Начать заряд"))
-                .font(.system(size: 18, weight: .bold))
-                .frame(maxWidth: .infinity).padding(8)
-        }
-        .buttonStyle(.borderedProminent)
-        .tint(m.charging ? Color(hex: 0xc0392b) : Color(hex: 0x2e7d4f))
+        bigKey(m.charging ? L("■ Остановить заряд") : L("▶ Начать заряд"), stop: m.charging) { m.toggleCharge() }
         .disabled(!m.connected)
-        Text(m.chargeStatus).font(.system(size: 15)).frame(maxWidth: .infinity, alignment: .leading)
+        Text(m.chargeStatus).font(.ui(17)).frame(maxWidth: .infinity, alignment: .leading)
         if m.chem.experimental {
             Text("⚠ Экспериментально: эта химия проверена только на эмуляторе, не на реальном аккумуляторе. Не отходите от аккумулятора во время заряда.")
-                .font(.callout).foregroundStyle(.orange)
+                .font(.ui(14)).foregroundStyle(cPause)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         Text(L("Как это работает: блок сам держит ток (CC), а у конечного напряжения переходит в CV, и ток начинает падать. Когда в CV ток держится ниже порога 10 с, выход выключается и приходит уведомление. Аварийный стоп — при срабатывании защиты, напряжении выше цели на 0.15 В, по таймауту и при потере связи. На время заряда Mac не засыпает.")
              + "\n\n"
              + L(m.chem.note) + " "
              + L("Перед стартом приложение предложит выставить OVP и OCP чуть выше конечного напряжения и тока заряда — это аппаратная страховка, если программа зависнет. После заряда прежние значения вернутся сами."))
-            .font(.caption).foregroundStyle(cDim)
+            .font(.ui(13)).foregroundStyle(cDim)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -614,11 +563,7 @@ struct ProgramEditor: View {
                     .foregroundStyle(cDim).frame(maxWidth: .infinity, alignment: .leading).padding(6)
             } else {
                 VStack(alignment: .leading, spacing: 8) {
-                    Picker("", selection: $m.prog.cycles) {
-                        Text("Шаги по списку").tag(false)
-                        Text("Циклы вкл/выкл").tag(true)
-                    }
-                    .pickerStyle(.segmented).labelsHidden().frame(width: 320)
+                    Segments($m.prog.cycles, [(L("Шаги по списку"), false), (L("Циклы вкл/выкл"), true)]).frame(width: 320)
                     if m.prog.cycles { cycles } else { list }
                     Button("Записать в прибор без запуска") { m.saveProgram() }
                 }
@@ -737,7 +682,7 @@ struct SettingsView: View {
                 Toggle("Режим моста: управление с iPad или iPhone по Wi-Fi", isOn: $m.bridgeOn)
                 Text(m.bridgeStatusText).foregroundStyle(m.bridgeStatus.error == nil ? cDim : cBad)
                 Text("Пока мост включён, Mac не засыпает, а приложение остаётся в строке меню и после закрытия окна. Управлять может только клиент, сопряжённый по QR-коду; остальные в локальной сети могут только смотреть.")
-                    .font(.callout).foregroundStyle(cDim)
+                    .font(.ui(14)).foregroundStyle(cDim)
                 GroupBox("Мягкие лимиты (0 — без лимита)") {
                     HStack {
                         NumField(value: $m.limitV, range: 0...30, decimals: 2, step: 0.5, unit: "В")
@@ -747,19 +692,19 @@ struct SettingsView: View {
                     .padding(6)
                 }
                 Text("Выше лимитов не пропустит ни одна команда — ни из этого окна, ни с iPad или iPhone, ни заряд.")
-                    .font(.callout).foregroundStyle(cDim)
+                    .font(.ui(14)).foregroundStyle(cDim)
                 Spacer()
             }
             if let link = m.bridgeLink, let qr = qrImage(link) {
                 VStack {
                     Image(nsImage: qr).interpolation(.none).resizable().frame(width: 190, height: 190)
-                    Text("Отсканируйте в приложении на iPad или iPhone").font(.callout)
+                    Text("Отсканируйте в приложении на iPad или iPhone").font(.ui(14))
                     Text(m.bridgeStatus.deviceBound
                          ? "Код привязан к этому DPS-150: сопряжённое приложение работает с ним через любой мост."
                          : "Подключите DPS-150: до тех пор код действует только для этого моста.")
-                        .font(.caption).foregroundStyle(cDim).multilineTextAlignment(.center)
+                        .font(.ui(13)).foregroundStyle(cDim).multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true).frame(width: 190)
-                    Text(link).font(.caption2).foregroundStyle(cDim).textSelection(.enabled)
+                    Text(link).font(.ui(11)).foregroundStyle(cDim).textSelection(.enabled)
                         .lineLimit(3).frame(width: 190)
                 }
             }
@@ -798,7 +743,7 @@ struct SettingsView: View {
                         ForEach(DeviceExtras.fuseOptions, id: \.self) { Text(delay($0)).tag($0) }
                     }
                     Text("Выключает выход, если нагрузка держит ток на ограничении дольше этого времени. Для заряда его нужно выключить.")
-                        .font(.callout).foregroundStyle(cDim)
+                        .font(.ui(14)).foregroundStyle(cDim)
                     Picker("Плавный пуск", selection: Binding(get: { e.ramp }, set: m.setRamp)) {
                         ForEach(DeviceExtras.rampOptions, id: \.self) { Text(delay($0)).tag($0) }
                     }
@@ -807,7 +752,7 @@ struct SettingsView: View {
             Section("Кнопки прибора") {
                 Toggle("Не блокировать кнопки и ручку прибора", isOn: $m.panelFree)
                 Text("Прибор блокирует панель, пока приложение держит с ним связь. С этой настройкой связь открывается только на время обмена: кнопки и ручка работают, замок на экране прибора мигает, а показания приходят раз в две секунды вместо двух раз в секунду. На время заряда панель блокируется в любом случае.")
-                    .font(.callout).foregroundStyle(cDim)
+                    .font(.ui(14)).foregroundStyle(cDim)
             }
             Section("Приложение") {
                 LabeledContent("Версия", value: Updater.shared.current)
