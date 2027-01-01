@@ -7,7 +7,7 @@ supported by FNIRSI: you install and use it at your own risk.
 It is based on [dps-150p-open](https://github.com/mykobzar/dps-150p-open) 0.4.2 by Mykola Kobzar. Version 0.8.1 adds
 battery charging, a fuse, soft start, a program of steps, on-off cycles, Russian screens and the factory USB protocol:
 [CHANGELOG.md](CHANGELOG.md). It has been installed on one DPS-150 and never run on a DPS-150P:
-[what is tested](docs/status.md#what-is-tested-in-080).
+[what is tested](docs/status.md#what-is-tested-in-081).
 
 | | |
 |---|---|
