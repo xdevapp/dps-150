@@ -643,6 +643,15 @@ static void cells(fn_ctx *c, const app_t *a)
     }
 }
 
+void update_draw(fn_ctx *c, void *app)
+{
+    const app_t *a = app;
+    ui_lang = a->d->out_set.lang;
+    fn_fill(c, 0, 0, 320, 240, FN_ZONE1);
+    fn_text(c, fn_tx(c), 16, 84, T("Installing the firmware"), FN_TEXT, FN_ZONE1, FN_LEFT);
+    fn_para(c, fn_lb(c), 16, 112, 288, T("Do not unplug the cable"), FN_TEXT2, FN_ZONE1, 1, 0);
+}
+
 void app_draw(fn_ctx *c, void *app)
 {
     const app_t *a = app;

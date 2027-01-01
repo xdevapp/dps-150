@@ -11,7 +11,7 @@
 #include "scpi.h"
 #include "range.h"
 
-#define FW_VERSION "0.6.0"
+#define FW_VERSION "0.7.0"
 #define BRIGHTNESS_MAX 14
 
 typedef struct { uint8_t fault; bool temp_ok; float v, i, vin, temp, limit; } trip_t;  /* fault_t, the values measured at that moment and the limit in force */
@@ -80,6 +80,7 @@ typedef struct {
     bool stream;                            /* a DATA line after every measurement */
     bool shot_request;                      /* send a screenshot after the reply */
     bool boot_request;                      /* jump to the bootloader after the reply */
+    bool update_request;                    /* start the updater; the answer follows once it is ready */
 } device_t;
 
 #if HAS_RANGES
@@ -144,6 +145,7 @@ const uint8_t *hw_flash(uint32_t addr);
 bool hw_sector_write(const uint8_t *data, uint32_t len);                /* erase this firmware's sector and write it */
 bool hw_sector_program(uint32_t offset, const uint8_t *data, uint32_t len);     /* program into erased space */
 bool hw_bootloader_known(void);
+bool hw_updater_known(void);
 bool hw_output_on(void);                    /* false: the output did not turn on */
 void hw_output_off(void);
 bool hw_output_is_on(void);

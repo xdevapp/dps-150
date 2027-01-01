@@ -103,6 +103,28 @@ bootloader from the PC: `SYST:BOOT` answers with error -200.
 5. Check the version: press **Home**, then **<**. The **About** page shows `Model` `DPS-150`, `Firmware` with the
    version, and `Calibration` `Factory` (`User` if you have made a calibration of your own).
 
+### Update from the Mac app
+
+From version 0.7.0 on, the [Mac app](../../README.md) replaces the firmware through the same cable and serial port that it
+uses for control: no key, no disk, no Linux. Version 0.7.0 itself has to be installed once through the disk, as above.
+
+1. Turn the output off and disconnect the load and the battery.
+2. In the app: **Settings** > **Device** > **Update Firmware…**, then choose `DPS-150.bin`. The app refuses a file that is
+   not a DPS-150 image of version 0.7.0 or later.
+3. Wait for the bar on the screen of the device. It restarts by itself and the app connects again.
+
+How it works: the firmware puts a copy of a small updater at `0x0803B000`, starts it from RAM and the updater writes the
+new image, checking each 2 KB and then the whole. It writes only from `0x08007800` to `0x0803AFFF`, so the bootloader, your
+settings and the factory sector are out of its reach. This way the factory bootloader does not run, and the last flash
+sector is not rewritten.
+
+If the cable falls out in the middle, connect it again: the updater starts by itself with a bar on a black screen, and
+the same button finishes the update. There are two short moments, while the first 2 KB are being written at the beginning
+and at the end, when a power loss leaves nothing to start. Then use **Home** and the disk, as above.
+
+Tested in a processor emulator with the power cut at every step, and with the app against the simulated device. Not yet
+on a real one.
+
 ### Update from the PC, without the key
 
 When this firmware is already installed, the command `SYST:BOOT` opens the bootloader. How to send a command:

@@ -216,10 +216,49 @@ private func savePanel(_ title: String, _ name: String) -> URL? {
     func toggleConnection() { connected ? disconnect() : connect() }
 
     func connect() {
+        guard updating == nil else { return }
         do {
             try engine.connect(port: port)
         } catch {
             alert(L("Не удалось открыть %@:\n%@", port, error.localizedDescription))
+        }
+    }
+
+    /// Progress of a firmware update, 0...1; nil: none is running.
+    private(set) var updating: Double?
+    var canUpdateFirmware: Bool {
+        updating == nil && port != demoPort && !charging && !progRunning && !(connected && state.outputOn)
+    }
+
+    func updateFirmware() {
+        let p = NSOpenPanel()
+        p.title = L("Файл прошивки DPS-150")
+        p.allowedContentTypes = [UTType(filenameExtension: "bin") ?? .data]
+        guard p.runModal() == .OK, let url = p.url, canUpdateFirmware else { return }
+        guard let data = try? Data(contentsOf: url), let image = FirmwareImage(data) else {
+            return alert(L("Это не прошивка для DPS-150, которую можно установить из приложения (нужна версия 0.7.0 или новее)."))
+        }
+        guard confirm(L("Установить прошивку %@? Отключите нагрузку и батарею от выхода. Не отключайте кабель, пока обновление не закончится.", image.version)) else { return }
+        guard canUpdateFirmware else { return }
+        let port = port
+        disconnect()
+        updating = 0
+        status = L("Установка прошивки…")
+        let awake = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled], reason: "firmware update")
+        DispatchQueue.global(qos: .userInitiated).async { [self] in
+            let result = Result { try installFirmware(image, port: port) { done in DispatchQueue.main.async { self.updating = done } } }
+            DispatchQueue.main.async { [self] in
+                ProcessInfo.processInfo.endActivity(awake)
+                updating = nil
+                switch result {
+                case .success:
+                    connect()
+                    status = L("Прошивка %@ установлена", image.version)
+                case .failure(let e):
+                    status = L("Прошивка не установлена")
+                    alert(e.localizedDescription)
+                }
+            }
         }
     }
 

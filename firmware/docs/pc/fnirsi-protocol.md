@@ -30,6 +30,7 @@ ask for them sees no difference. All numbers are little-endian.
 | `E9` | SET, 1 byte | load memory cell 0 to 5 with its limits |
 | `EA` | SET, 44 bytes | store the program |
 | `EB` | SET, 1 byte | 1 starts the stored program, 0 stops it. The answer is the run status |
+| `EC` | SET, 4 bytes `UPD1` | from 0.7.0: start the updater. The answer is 1 byte: 0 the device leaves USB and comes back as the updater, 1 the output is on or a program or a charge runs, 2 the flash did not take the updater, 3 no updater (DPS-150P). The protocol of the updater: `app/core/update.h` |
 
 Program: kind `u8` (0 steps, 1 on-off cycles); 3 spare bytes; runs of the step list `u16`; number of cycles `u16`; on
 time and off time, 0.1 s `u16`; 8 × {voltage, 0.01 V `u16`; time, 0.1 s `u16`}. A time of 0 marks a step that is not

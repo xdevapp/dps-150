@@ -60,6 +60,13 @@ bool usb_write(const char *s, uint32_t n);
 void usb_write_try(const char *s, uint32_t n);          /* does not wait; data that does not fit is dropped */
 bool usb_configured(void), usb_open(void);
 
+int usb_read(void);                     /* a byte, or -1 */
+void usb_detach(void);
+
+bool updater_store(void);               /* the copy of the updater in its place in flash; stalls the core, output off */
+void updater_enter(void) __attribute__((noreturn));
+enum { UPDATE_BAR_X = 16, UPDATE_BAR_Y = 150, UPDATE_BAR_W = 288, UPDATE_BAR_H = 12 };     /* drawn by the updater on the screen the firmware leaves */
+
 bool bootloader_known(void);
 void bootloader_enter(void) __attribute__((noreturn));
 #endif

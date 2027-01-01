@@ -10,6 +10,8 @@ static const char *const ru[][2] = {
     { "Prog", "Прогр." }, { "Charge", "Заряд" }, { "Zero", "Сброс" }, { "Set", "Уст." }, { "Load", "Вызов" }, { "Back", "Назад" }, { "Cursor", "Метка" },
     { "Check", "Тест" }, { "Edit", "Ввод" }, { "Switch", "Смена" }, { "Open", "Выбор" }, { "Restore", "Да" }, { "Start", "Старт" },
     { "Discard", "Отбой" }, { "Save", "Запись" }, { "Keys locked", "Блокировка" }, { "hold RUN", "держать RUN" },
+    /* update */
+    { "Installing the firmware", "Установка прошивки" }, { "Do not unplug the cable", "Не отключайте кабель" },
     /* main screen */
     { "ON", "ВКЛ" }, { "OFF", "ВЫКЛ" }, { "PAUSE", "ПАУЗА" }, { "Vin low", "Мал вход" }, { "V set", "Уст. V" }, { "I set", "Уст. I" }, { "Run ", "Цикл " }, { "Step ", "Шаг " },
     { "Fault", "Сбой" }, { ": output off", ": выход отключен" }, { "Measurement stopped", "Измерение остановилось" },

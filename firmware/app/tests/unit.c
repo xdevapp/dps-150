@@ -19,6 +19,7 @@ bool hw_sector_program(uint32_t off, const uint8_t *p, uint32_t n)
 bool hw_sector_write(const uint8_t *p, uint32_t n) { memset(sector, 0xFF, sizeof sector); erases++; if (broken) return false; memcpy(sector, p, n); return true; }
 static bool known = true;
 bool hw_bootloader_known(void) { return known; }
+bool hw_updater_known(void) { return known; }
 void hw_pd_request(uint32_t v) { pd = v; }
 void hw_play(const note_t *n, int c, uint8_t v) { (void)n; (void)v; played += (uint32_t)c; }
 
@@ -117,6 +118,56 @@ static void t_device(const uint8_t *page)
     }
 }
 
+/* Installing an image: core/update.c */
+#include "appflash.h"
+static update_t upd; static uint8_t upa[64]; static uint32_t upa_n, up_ms;
+static void usend(const uint8_t *p, uint32_t n) { CHECK(n == 11 && upa_n + n <= sizeof upa, "answer"); memcpy(upa + upa_n, p, n); upa_n += n; }
+static int ureq(uint8_t cmd, uint32_t arg, const uint8_t *p, uint32_t n)         /* status, or -1: no answer */
+{
+    static uint8_t b[8 + 0x800 + 4]; uint16_t len = (uint16_t)n; uint32_t c;
+    b[0] = 0xA5; b[1] = cmd; memcpy(b + 2, &arg, 4); memcpy(b + 6, &len, 2); if (n) memcpy(b + 8, p, n);
+    c = crc32(b, 8 + n); memcpy(b + 8 + n, &c, 4); upa_n = 0;
+    for (uint32_t i = 0; i < n + 12; i++) update_feed(&upd, b[i], up_ms);
+    if (!upa_n) return -1;
+    memcpy(&c, upa + 7, 4); CHECK(upa_n == 11 && upa[0] == 0x5A && upa[1] == cmd && c == crc32(upa, 7), "answer frame");
+    return upa[2];
+}
+static int usend_image(const uint8_t *im, uint32_t size, uint32_t crc)
+{
+    int r = ureq(UPD_BEGIN, size, (const uint8_t *)&crc, 4);
+    for (uint32_t o = 0; !r && o < size; o += UPD_SECTOR) r = ureq(UPD_DATA, o, im + o, size - o < UPD_SECTOR ? size - o : UPD_SECTOR);
+    return r ? r : ureq(UPD_END, 0, 0, 0);
+}
+static void t_update(void)
+{
+    static uint8_t im[20001]; const uint32_t size = sizeof im, head[2] = { 0x20007FF0u, APP_ADDR + 0x401u }, magic = IMAGE_MAGIC; uint32_t crc;
+    for (uint32_t i = 0; i < size; i++) im[i] = (uint8_t)rnd();
+    memcpy(im, head, 8); memcpy(im + 4 * IMAGE_MAGIC_AT, &magic, 4); crc = crc32(im, size);
+    update_init(&upd, usend); memset(app_rom, 0x55, sizeof app_rom);
+    CHECK(!ureq(UPD_HELLO, 0, 0, 0) && upa[3] == (APP_ROOM & 255) && upa[5] == APP_ROOM >> 16, "hello");
+    CHECK(ureq(UPD_DATA, 0, im, UPD_SECTOR) == UPD_BAD_ORDER && ureq(UPD_END, 0, 0, 0) == UPD_BAD_ORDER, "nothing before BEGIN");
+    CHECK(ureq(UPD_BEGIN, APP_ROOM + 1, (uint8_t *)&crc, 4) == UPD_BAD_IMAGE && ureq(UPD_BEGIN, UPD_SECTOR, (uint8_t *)&crc, 4) == UPD_BAD_IMAGE, "size");
+    for (int k = 0; k < 4; k++) {                                   /* not an image for this board: nothing is erased */
+        static const uint8_t at[4] = { 3, 4, 7, 4 * IMAGE_MAGIC_AT + 2 }; uint8_t s[UPD_SECTOR]; memcpy(s, im, sizeof s); s[at[k]] ^= k == 1 ? 1 : 0x40;
+        CHECK(!ureq(UPD_BEGIN, size, (uint8_t *)&crc, 4) && ureq(UPD_DATA, 0, s, sizeof s) == UPD_BAD_IMAGE, "wrong header %d", k);
+        CHECK(ureq(UPD_DATA, UPD_SECTOR, im + UPD_SECTOR, UPD_SECTOR) == UPD_BAD_ORDER && !app_writes && !app_guards && app_rom[0] == 0x55, "nothing erased");
+    }
+    CHECK(usend_image(im, size, crc ^ 1) == UPD_BAD_IMAGE && !upd.done && app_rom[0] == 0xFF, "a damaged image is not started");
+    for (int k = 0; k < 10; k++) { app_fail = k; CHECK(usend_image(im, size, crc) == UPD_BAD_FLASH && !upd.done, "flash error %d", k); app_fail = -1; if (k == 9) CHECK(app_rom[0] == 0xFF, "first sector"); }
+    /* lost answers, damaged and broken frames, sectors out of order */
+    CHECK(!ureq(UPD_BEGIN, size, (uint8_t *)&crc, 4) && !ureq(UPD_DATA, 0, im, UPD_SECTOR) && !ureq(UPD_DATA, 0, im, UPD_SECTOR), "the first sector again");
+    CHECK(ureq(UPD_DATA, 2 * UPD_SECTOR, im, UPD_SECTOR) == UPD_BAD_ORDER && ureq(UPD_DATA, UPD_SECTOR, im, 100) == UPD_BAD_ORDER && ureq(UPD_DATA, 100, im, 100) == UPD_BAD_ORDER && ureq(UPD_DATA, 0xFFFFF800u, im, UPD_SECTOR) == UPD_BAD_ORDER, "order");
+    for (uint32_t o = UPD_SECTOR; o < size; o += UPD_SECTOR) {
+        uint32_t n = size - o < UPD_SECTOR ? size - o : UPD_SECTOR;
+        if (o == 3 * UPD_SECTOR) { static const uint8_t part[] = { 0xA5, 3, 0, 24, 0, 0, 0, 8, 1, 2 }; for (size_t i = 0; i < sizeof part; i++) update_feed(&upd, part[i], up_ms); up_ms += 400; }
+        if (o == 4 * UPD_SECTOR) { static const uint8_t wrong[] = { 7, 0xA5, 1, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4 }; upa_n = 0; for (size_t i = 0; i < sizeof wrong; i++) update_feed(&upd, wrong[i], up_ms); CHECK(upa_n == 11 && upa[2] == UPD_BAD_FRAME, "checksum"); }
+        CHECK(!ureq(UPD_DATA, o, im + o, n) && !ureq(UPD_DATA, o, im + o, n), "sector %u twice", o);
+    }
+    CHECK(app_rom[0] == 0xFF && !ureq(UPD_END, 0, 0, 0) && upd.done && !memcmp(app_rom, im, size) && !ureq(UPD_END, 0, 0, 0), "installed, END twice");
+    CHECK(ureq(UPD_BEGIN, size, (uint8_t *)&crc, 4) == UPD_BAD_ORDER && ureq(UPD_DATA, 0, im, UPD_SECTOR) == UPD_BAD_FRAME, "nothing after that");
+    update_init(&upd, usend); for (int i = 0; i < 400000; i++) { update_feed(&upd, rnd() % 3 ? (uint8_t)(rnd() % 6) : 0xA5, 0); upa_n = 0; } CHECK(!memcmp(app_rom, im, size), "garbage");
+}
+
 /* The factory protocol: frames as the Mac application sends them */
 static uint8_t fout[4096]; static uint32_t fout_n;
 static void fsend(const uint8_t *p, uint32_t n, bool must) { (void)must; CHECK(fout_n + n <= sizeof fout, "reply too long"); memcpy(fout + fout_n, p, n); fout_n += n; }
@@ -167,6 +218,10 @@ static void t_fnirsi(const uint8_t *page)
     fnirsi_poll(&fr, &d, true, 1100); fout_n = 0; fnirsi_poll(&fr, &d, true, 1110); CHECK(!fout_n, "no news"); fnirsi_poll(&fr, &d, false, 1120); CHECK(!fr.own, "the next program starts without it");
     memset(d.cell_lim, 0, sizeof d.cell_lim); d.prog_set = PROG_SET_DEFAULT;
     /* text and frames on one port */
+    fput(0xB1, 0xEC, "UPD0", 4); CHECK(!fout_n && !d.update_request, "the word must match");
+    known = false; fput(0xB1, 0xEC, "UPD1", 4); CHECK(fout_n == 6 && fout[2] == 0xEC && fout[4] == UPDATER_NONE && !d.update_request, "no updater"); known = true;
+    fput(0xB1, 0xDB, &one1, 1); fput(0xB1, 0xEC, "UPD1", 4); CHECK(pw_on && fout[4] == UPDATER_BUSY && !d.update_request, "not with the output on"); fput(0xB1, 0xDB, &z, 1);
+    fput(0xB1, 0xEC, "UPD1", 4); CHECK(!fout_n && d.update_request, "the updater is requested"); d.update_request = false;
     for (const char *s = "*IDN?\n"; *s; s++) CHECK(!fnirsi_feed(&fr, &d, (uint8_t)*s, 1000), "text");
     fnirsi_feed(&fr, &d, 0xF1, 1000); fnirsi_feed(&fr, &d, 0xA1, 1000); CHECK(!fnirsi_feed(&fr, &d, 'V', 1300), "half a frame does not swallow the text after it");
     static const uint8_t junk[] = { 0xF1, 0xB1, 0xF1, 0xA1, 0xFF, 1, 0, 0 }; fout_n = 0; for (size_t i = 0; i < sizeof junk; i++) fnirsi_feed(&fr, &d, junk[i], 2000); CHECK(fout_n == 144, "a frame after a broken one");
@@ -558,9 +613,9 @@ static void t_app(const char *dir, const uint8_t *page)
         if (rnd() % 400 == 0 && pw_on) trip_now((fault_t)(1 + rnd() % 6));
         if (rnd() % 100 == 0) load = rnd() % 3 ? uni(1, 40) : 1e9f;
         if (rnd() % 100 == 0) d.auto_off_min = rnd() % 3;
-        bool was_on = pw_on, l = d.light, run_edge = (k & ~held) >> K_RUN & 1u; step(k, rnd() % 6 ? 0 : (int)(rnd() % 9) - 4); if (rnd() % 20 == 0) idle(900);
+        bool was_on = pw_on, l = d.light, run_edge = (k & ~held) >> K_RUN & 1u; step(k, rnd() % 6 ? 0 : (int)(rnd() % 9) - 4); CHECK(!(pw_on && !was_on && run_edge), "switch-on without a release"); if (rnd() % 20 == 0) idle(900);
         CHECK(d.sp.v_mv <= V_MAX_MV && d.sp.i_ma <= I_MAX_MA && app.cell < N_PRESETS && app.digit < 6 && d.brightness >= 1 && d.brightness <= BRIGHTNESS_MAX, "values within limits");
-        CHECK(!(run_edge && was_on && pw_on), "RUN must switch off"); CHECK(!(pw_on && !was_on && run_edge), "switch-on without a release");
+        CHECK(!(run_edge && was_on && pw_on), "RUN must switch off");
         if (l != d.light || i == 0) fn_set_theme(&ua, d.light ? FN_LIGHT : FN_DARK);
         if (i % 20 == 0) same_picture("random");
     }
@@ -603,7 +658,7 @@ int main(int argc, char **argv)
     static uint8_t page[STOCK_PAGE_LEN]; FILE *f = argc > 2 ? fopen(argv[2], "rb") : NULL;
     if (!f || fread(page, 1, sizeof page, f) != sizeof page) return puts("unit DIR PAGE"), 2;
     fclose(f);
-    t_fmt(); t_device(page); t_fnirsi(page); t_charge(page); t_app(argv[1], page); t_cal(argv[1], page); t_autooff(argv[1], page);
+    t_fmt(); t_device(page); t_fnirsi(page); t_update(); t_charge(page); t_app(argv[1], page); t_cal(argv[1], page); t_autooff(argv[1], page);
     if (lang_bad) return printf("Russian: %d texts to correct\n", lang_bad), 1;
     printf("commands and screens: OK, checks: %lu\n", n_checks);
 }

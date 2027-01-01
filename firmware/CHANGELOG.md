@@ -3,6 +3,12 @@
 For someone who takes a prebuilt file or updates. Each entry lists what the firmware of that version does. Where the
 file is: [release/](release/README.md). Up to 0.4.2 this is the history of the base project, dps-150p-open.
 
+## 0.7.0
+
+- The Mac app can install a new firmware over the serial port, without the key and without the disk. An update that was
+  interrupted continues after the cable is connected again. DPS-150 only. See
+  [install.md](docs/install.md#update-from-the-mac-app).
+
 ## 0.6.0
 
 - A program on a PC can set and run what 0.5.0 added: fuse, soft start, program, on-off cycles and the limits of a

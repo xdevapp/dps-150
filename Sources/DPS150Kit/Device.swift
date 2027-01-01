@@ -29,6 +29,27 @@ public func findPorts() -> [String] {
         .sorted { ($0.contains("usbmodem") ? "0" : "1") + $0 < ($1.contains("usbmodem") ? "0" : "1") + $1 }
 }
 
+/// Raw 115200 8N1; read() returns after 100 ms at the latest.
+func openSerial(_ port: String) throws -> Int32 {
+    let fd = open(port, O_RDWR | O_NOCTTY | O_NONBLOCK)
+    guard fd >= 0 else { throw SerialError(errorDescription: errnoText()) }
+    _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) & ~O_NONBLOCK)
+    var t = termios()
+    tcgetattr(fd, &t)
+    cfmakeraw(&t)
+    cfsetspeed(&t, speed_t(B115200))
+    t.c_cflag |= tcflag_t(CLOCAL | CREAD)
+    // read() returns 0 on the 100 ms timeout — so that the thread can finish
+    withUnsafeMutableBytes(of: &t.c_cc) { $0[Int(VMIN)] = 0; $0[Int(VTIME)] = 1 }
+    guard tcsetattr(fd, TCSANOW, &t) == 0 else {
+        let msg = errnoText()
+        Darwin.close(fd)
+        throw SerialError(errorDescription: msg)
+    }
+    tcflush(fd, TCIOFLUSH)
+    return fd
+}
+
 public final class Device {
     public static let writeGap = 0.05
 
@@ -46,23 +67,7 @@ public final class Device {
 
     public convenience init(port: String, panelFree: Bool = false, onFrame: @escaping (Frame) -> Void,
                             onError: @escaping (String) -> Void) throws {
-        let fd = open(port, O_RDWR | O_NOCTTY | O_NONBLOCK)
-        guard fd >= 0 else { throw SerialError(errorDescription: errnoText()) }
-        _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) & ~O_NONBLOCK)
-        var t = termios()
-        tcgetattr(fd, &t)
-        cfmakeraw(&t)
-        cfsetspeed(&t, speed_t(B115200))
-        t.c_cflag |= tcflag_t(CLOCAL | CREAD)
-        // read() returns 0 on the 100 ms timeout — so that the thread can finish
-        withUnsafeMutableBytes(of: &t.c_cc) { $0[Int(VMIN)] = 0; $0[Int(VTIME)] = 1 }
-        guard tcsetattr(fd, TCSANOW, &t) == 0 else {
-            let msg = errnoText()
-            Darwin.close(fd)
-            throw SerialError(errorDescription: msg)
-        }
-        tcflush(fd, TCIOFLUSH)
-        self.init(fd: fd, panelFree: panelFree, onFrame: onFrame, onError: onError)
+        self.init(fd: try openSerial(port), panelFree: panelFree, onFrame: onFrame, onError: onError)
     }
 
     /// An already open descriptor (the emulator socket). Device takes ownership and closes it.

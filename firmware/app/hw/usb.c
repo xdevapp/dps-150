@@ -24,6 +24,8 @@ void usb_init(void)
 bool usb_configured(void) { return tud_mounted(); }
 bool usb_open(void) { return tud_cdc_connected(); }
 void usb_poll(void) { tud_task(); }
+int usb_read(void) { return tud_cdc_available() ? (int)tud_cdc_read_char() : -1; }
+void usb_detach(void) { tud_disconnect(); }
 
 int usb_line(char *buf, int cap, bool (*binary)(uint8_t c))
 {
@@ -62,6 +64,11 @@ void usb_write_try(const char *s, uint32_t n)
     tud_cdc_write_flush();
 }
 
+#ifdef UPDATER
+#define USB_NAME " updater"
+#else
+#define USB_NAME " C firmware"
+#endif
 /* ---- descriptors. VID/PID 2E3C:5740 are the same as in the factory firmware; the manufacturer string "dps150c" tells this firmware apart */
 static const tusb_desc_device_t dev_desc = {
     .bLength = sizeof dev_desc, .bDescriptorType = TUSB_DESC_DEVICE, .bcdUSB = 0x0200,
@@ -85,7 +92,7 @@ const uint16_t *tud_descriptor_string_cb(uint8_t index, uint16_t lang)
     switch (index) {
     case 0: d[0] = TUSB_DESC_STRING << 8 | 4; d[1] = 0x0409; return d;
     case 1: out_str(&o, "dps150c"); break;
-    case 2: out_str(&o, MODEL_NAME " C firmware"); break;
+    case 2: out_str(&o, MODEL_NAME USB_NAME); break;
     case 3: for (int i = 0; i < 3; i++) out_hex(&o, UID[i], 8); break;
     default: return NULL;
     }

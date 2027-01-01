@@ -82,7 +82,8 @@ can try everything, including a full charge.
   - macOS notification with sound when done; the Mac does not sleep while charging.
 - **Functions of our own firmware** (DPS-150 with [firmware](firmware/) 0.6.0 or later, not released yet): a program of up to 8 voltages
   with their times, on-off cycles, a fuse at the current limit, soft start, and OVP/OCP of each preset. The device runs
-  the program itself, so it goes on if the app is closed or the cable is pulled.
+  the program itself, so it goes on if the app is closed or the cable is pulled. From firmware 0.7.0 on, the app also
+  [installs new versions](firmware/docs/install.md#update-from-the-mac-app) over the same cable.
 - **Protections:** OVP, OCP, OPP, OTP, LVP — read and write, on the charger screen
   and in Settings (⌘,). When you set a voltage above the OVP threshold by hand, OVP moves up
   with it (1 V above, 30 V at most); it never moves down by itself.

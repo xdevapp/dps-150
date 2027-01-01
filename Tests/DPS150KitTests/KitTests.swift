@@ -317,6 +317,76 @@ final class KitTests: XCTestCase {
         try exerciseFirmwareFunctions(e)
     }
 
+    private func firmware(_ n: Int = 9000) -> [UInt8] {
+        var b = (0..<n).map { UInt8(truncatingIfNeeded: $0 &* 31 >> 3) }
+        func put(_ at: Int, _ v: UInt32) { for i in 0..<4 { b[at + i] = UInt8(truncatingIfNeeded: v >> (8 * UInt32(i))) } }
+        put(0, 0x2000_7FF0); put(4, 0x0800_7C01); put(28, 0x3035_3144); put(32, 0x0800_7800 + 100)
+        b.replaceSubrange(100..<106, with: Array("0.7.0\0".utf8))
+        return b
+    }
+
+    func testFirmwareImage() {
+        XCTAssertEqual(crc32(Array("123456789".utf8)), 0xCBF4_3926)
+        let good = firmware()
+        XCTAssertEqual(FirmwareImage(Data(good))?.version, "0.7.0")
+        for at in [0, 3, 4, 7, 28, 30, 35] {   // stack, entry, mark of the model, address of the version
+            var b = good
+            b[at] ^= 0x41
+            XCTAssertNil(FirmwareImage(Data(b)), "byte \(at)")
+        }
+        XCTAssertNil(FirmwareImage(Data()))
+        XCTAssertNil(FirmwareImage(Data(good[..<2048])))
+        XCTAssertNil(FirmwareImage(Data(firmware(FirmwareImage.room + 1))))
+        XCTAssertNotNil(FirmwareImage(Data(firmware(FirmwareImage.room))))
+        // a file built by the firmware's Makefile
+        if let f = ProcessInfo.processInfo.environment["DPS_BIN"] {
+            XCTAssertEqual(FirmwareImage(try! Data(contentsOf: URL(fileURLWithPath: f)))?.version, "0.7.0")
+        }
+    }
+
+    func testFirmwareUpdateWithoutADevice() {
+        let image = FirmwareImage(Data(firmware()))!
+        XCTAssertThrowsError(try installFirmware(image, port: "/dev/cu.nothing-here") { _ in }) {
+            XCTAssertEqual($0 as? FirmwareUpdateError, .noAnswer)
+        }
+    }
+
+    /// Against the updater's own code: as above, the simulator with a third argument, the file it writes
+    /// what it was sent into:  ... DPS_SIM=<port> DPS_OUT=<file> DPS_BIN=<firmware/app/build/DPS-150.bin>
+    func testFirmwareUpdateOnTheSimulator() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let port = env["DPS_SIM"], let out = env["DPS_OUT"], let bin = env["DPS_BIN"] else { throw XCTSkip("DPS_SIM, DPS_OUT or DPS_BIN is not set") }
+        let data = try Data(contentsOf: URL(fileURLWithPath: bin))
+        let image = try XCTUnwrap(FirmwareImage(data))
+        let e = Engine(defaults: UserDefaults(suiteName: "dps150.tests.update")!)
+        try e.connect(port: port)
+        waitUntil(4, "connected") { e.snapshot.fwVersion == "0.7.0" && e.snapshot.setVoltage != nil }
+        try e.set(v: 5, i: 1)
+        try e.setOutput(true)
+        waitUntil(3, "output on") { e.snapshot.outputOn }
+        e.disconnect()
+        XCTAssertThrowsError(try installFirmware(image, port: port) { _ in }) { XCTAssertEqual($0 as? FirmwareUpdateError, .busy) }
+        try e.connect(port: port)
+        waitUntil(4, "connected again") { e.snapshot.setVoltage != nil }
+        try e.setOutput(false)
+        waitUntil(3, "output off") { !e.snapshot.outputOn }
+        e.disconnect()
+        var last = 0.0
+        try installFirmware(image, port: port) { XCTAssertGreaterThan($0, last); last = $0 }
+        XCTAssertEqual(last, 1)
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: out)), data)
+
+        // the updater is running already, as after a cable pulled out in the middle
+        try Data().write(to: URL(fileURLWithPath: out))
+        let fd = try openSerial(port)
+        let start = buildFrame(Cmd.set, Reg.update, Array("UPD1".utf8))
+        XCTAssertEqual(write(fd, start, start.count), start.count)
+        Thread.sleep(forTimeInterval: 0.5)
+        close(fd)
+        try installFirmware(image, port: port) { _ in }
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: out)), data)
+    }
+
     private func exerciseFirmwareFunctions(_ e: Engine) throws {
         let lock = NSLock()
         var log: [String] = []

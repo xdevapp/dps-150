@@ -37,6 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     func applicationShouldTerminate(_ app: NSApplication) -> NSApplication.TerminateReply {
         let m = AppModel.shared
         if m.charging && !confirm(L("Идёт заряд. Выключить выход и выйти?")) { return .terminateCancel }
+        if m.updating != nil && !confirm(L("Идёт установка прошивки. Если выйти, её придётся повторить. Выйти?"), danger: true) { return .terminateCancel }
         m.stopRecording()
         m.disconnect()
         return .terminateNow
@@ -308,6 +309,7 @@ struct ContentView: View {
                 .help("Обновить список портов")
                 .disabled(m.connected)
             Button(m.connected ? L("Отключить") : L("Подключить")) { m.toggleConnection() }
+                .disabled(m.updating != nil)
             Text(m.connLabel).foregroundStyle(m.connColor)
             Spacer()
             Segments($m.tab, [(L("Блок питания"), 0), (L("Зарядник"), 1), (L("Программа"), 2)]).frame(width: 360)
@@ -729,6 +731,11 @@ struct SettingsView: View {
                 LabeledContent("Модель", value: s.model ?? "—")
                 LabeledContent("Железо", value: s.hwVersion ?? "—")
                 LabeledContent("Прошивка", value: s.fwVersion ?? "—")
+                if let done = m.updating {
+                    ProgressView(value: done) { Text("Установка прошивки… Не отключайте кабель") }
+                } else {
+                    Button("Обновить прошивку…") { m.updateFirmware() }.disabled(!m.canUpdateFirmware)
+                }
                 LabeledContent("Пределы выхода", value: s.maxVoltage == nil ? "—"
                     : L("до %@ В / %@ А (зависит от входа)", fmt(s.maxVoltage, 2), fmt(s.maxCurrent ?? 5.1, 2)))
             }

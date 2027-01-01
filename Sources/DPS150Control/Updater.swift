@@ -99,6 +99,9 @@ struct Release: Decodable {
         if AppModel.shared.charging {
             return alert(L("Идёт заряд. Обновите приложение после его окончания."))
         }
+        if AppModel.shared.updating != nil {
+            return alert(L("Идёт установка прошивки. Обновите приложение после её окончания."))
+        }
         guard canInstall, let asset = rel.assets.first(where: { $0.name.hasSuffix(".zip") }),
               let url = URL(string: asset.browser_download_url) else {
             if let page = URL(string: rel.html_url) { NSWorkspace.shared.open(page) }

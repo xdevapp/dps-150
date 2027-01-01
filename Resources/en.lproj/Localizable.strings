@@ -251,3 +251,20 @@
 "ЗАРЯД" = "CHARGE";
 "Включить выход" = "Switch the output on";
 "Выключить выход" = "Switch the output off";
+
+/* firmware update */
+"Обновить прошивку…" = "Update Firmware…";
+"Установка прошивки… Не отключайте кабель" = "Installing the firmware… Do not unplug the cable";
+"Установка прошивки…" = "Installing the firmware…";
+"Файл прошивки DPS-150" = "DPS-150 firmware file";
+"Прошивка %@ установлена" = "Firmware %@ is installed";
+"Прошивка не установлена" = "The firmware is not installed";
+"Это не прошивка для DPS-150, которую можно установить из приложения (нужна версия 0.7.0 или новее)." = "This is not a DPS-150 firmware that the app can install (version 0.7.0 or later is needed).";
+"Установить прошивку %@? Отключите нагрузку и батарею от выхода. Не отключайте кабель, пока обновление не закончится." = "Install firmware %@? Disconnect the load and the battery from the output. Do not unplug the cable until the update is finished.";
+"Идёт установка прошивки. Если выйти, её придётся повторить. Выйти?" = "The firmware is being installed. If you quit, you will have to repeat it. Quit?";
+"Идёт установка прошивки. Обновите приложение после её окончания." = "The firmware is being installed. Update the app when it is finished.";
+"В приборе прошивка %@: она ещё не умеет обновляться из приложения. Один раз установите новую прошивку через диск прибора." = "The device has firmware %@, which cannot be updated from the app yet. Install the new firmware once through the device's disk.";
+"Прибор занят: выключите выход, программу и заряд." = "The device is busy: switch off the output, the program and the charge.";
+"Прибор не отвечает. Проверьте кабель и порт." = "The device does not answer. Check the cable and the port.";
+"Прибор не принял прошивку." = "The device did not accept the firmware.";
+"Обновление прервано. Прибор ждёт прошивку: подключите его к компьютеру и повторите обновление." = "The update was interrupted. The device is waiting for the firmware: connect it to the computer and repeat the update.";

@@ -40,7 +40,9 @@ $(B)/unit: tests/unit.c $(wildcard tests/*.h) $(UNIT) $(wildcard core/*.h ui/*.h
 	$(CC) -std=c11 -Wall -Wextra -Werror $(FP) -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Icore -Iui $(LOOK) $(FN) $(UNIT) $< -lm -o $@
 run-unit: $(B)/unit
 	$< $(B) $(firstword $(PAGES))
-emu: emu-settings emu-power
+emu: emu-settings emu-power emu-update
+emu-update: $(B)/DPS-150.bin                                     # the updater and power cuts in the middle of an update
+	$(PY) tests/emulate_update.py $< $(B)/DPS-150.elf $(B)/updater.elf
 emu-settings emu-power: emu-%: $(B)/DPS-150.bin $(FLASH150)     # needs the Python package unicorn
 	$(PY) tests/emulate.py $* $< $(B)/DPS-150.elf $(B)/emu_$*.ppm $(FLASH150)
 $(TESTS:%=run-%): run-%: %
@@ -67,6 +69,18 @@ TUSB := tusb.c portable/synopsys/dwc2/dwc2_common.c portable/synopsys/dwc2/dcd_d
 EXT := $(wildcard ../fnui/src/*.c ../fnui/fonts/*.c) $(TUSB:%=$(TU)/%)
 INC := -Icore -Iui -Ihw -isystem $(TU) $(FN)
 FWO := $(SRC:%.c=$(B)/arm/%.o) $(patsubst %.c,$(B)/arm/ext/%.o,$(subst ../,,$(EXT)))
+# the updater: a program that runs from RAM, carried inside the DPS-150 image (hw/updater)
+UPDO := $(patsubst %.c,$(B)/upd/%.o,hw/updater/main.c hw/startup.c hw/board.c hw/usb.c hw/flash_ops.c core/update.c core/config.c core/fmt.c)
+$(B)/upd/%.o: %.c $(wildcard core/*.h hw/*.h)
+	@mkdir -p $(@D)
+	arm-none-eabi-gcc $(ARM) $(WARN) $(FP) $(INC) -DUPDATER -c $< -o $@
+$(B)/updater.elf: $(UPDO) $(TUSB:%.c=$(B)/arm/ext/$(TU)/%.o) hw/updater/updater.ld Makefile
+	arm-none-eabi-gcc $(ARM) -nostartfiles --specs=nano.specs -Wl,--gc-sections,-Map=$(B)/updater.map,--fatal-warnings,--no-warn-rwx-segments -T hw/updater/updater.ld $(filter %.o,$^) -o $@
+$(B)/updater.bin: $(B)/updater.elf
+	arm-none-eabi-objcopy -O binary $< $@
+	arm-none-eabi-size $<
+$(B)/arm/hw/flash.o: $(B)/updater.bin
+$(B)/arm/hw/flash.o: INC += -Wa,-I$(B)
 fw: $(B)/DPS-150.bin
 $(B)/DPS-150.bin: $(B)/DPS-150.elf
 	arm-none-eabi-objcopy -O binary $< $@

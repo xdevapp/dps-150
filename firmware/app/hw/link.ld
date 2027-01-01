@@ -8,7 +8,7 @@ MEMORY
 }
 _estack = 0x20007FF0;                   /* the bootloader checks (SP & 0x2FFF8000) == 0x20000000 */
 _stack_min = 4K;
-PROVIDE(_app_end = 0x0803F000);         /* 150P: 0x0803E800 from the Makefile; the settings sector of this firmware is there */
+PROVIDE(_app_end = 0x0803B000);         /* UPDATER_ADDR: above it lies the copy of the updater during an update. 150P: 0x0803E800 from the Makefile; the settings sector of this firmware is there */
 SECTIONS
 {
     .text : {

@@ -4,7 +4,7 @@
 
 enum { HOST = 0xF1, DEV = 0xF0, GET = 0xA1, BAUD = 0xB0, SET = 0xB1, SESSION = 0xC1 };
 enum { R_VIN = 0xC0, R_VSET, R_ISET, R_MEAS, R_TEMP, R_PRESET, R_OVP = 0xD1, R_LVP = 0xD5, R_BRIGHT, R_VOLUME, R_METER, R_AH, R_WH, R_OUTPUT,
-       R_FAULT, R_MODE, R_MODEL, R_HW, R_FW, R_VMAX = 0xE2, R_IMAX, R_OWN = 0xE8, R_CELL, R_PROG, R_RUN, R_ALL = 0xFF };
+       R_FAULT, R_MODE, R_MODEL, R_HW, R_FW, R_VMAX = 0xE2, R_IMAX, R_OWN = 0xE8, R_CELL, R_PROG, R_RUN, R_UPDATE, R_ALL = 0xFF };
 #define DUMP 139
 #define PAYLOAD_MAX 16                      /* the longest request of the factory protocol is 4 bytes of data */
 #define START_DENIED 6                      /* after the values of program_start_t: PC may turn output on is off */
@@ -39,6 +39,8 @@ static void dump(const fnirsi_t *f, const device_t *d)
     for (int i = 0; i < LIM_COUNT; i++) { limits_t top; limit_set_units((limit_item_t)i, &top, limit_format[i].max); p = f32(p, limit_get((limit_item_t)i, &top)); }
     frame(f, R_ALL, b, DUMP, true);
 }
+
+void fnirsi_update_reply(const fnirsi_t *f, uint8_t status) { byte(f, R_UPDATE, status, true); }
 
 /* Registers of this firmware. Integers are little-endian, as in memory here */
 _Static_assert(sizeof(prog_set_t) == 44 && sizeof(cell_lim_t) == 4, "layout of the registers");
@@ -84,6 +86,10 @@ static void own_set(const fnirsi_t *f, device_t *d, uint8_t reg, const uint8_t *
         if (p[0] != 1) (void)device_output(d, false);
         else r = d->policy.usb_on ? (uint8_t)device_program_start(d) : START_DENIED;
         run_state(d, r, b); frame(f, R_RUN, b, RUN_LEN, true);
+    } else if (reg == R_UPDATE && n == 4 && !memcmp(p, "UPD1", 4)) {        /* the firmware stops and the updater starts: core/update.h */
+        if (!hw_updater_known()) fnirsi_update_reply(f, UPDATER_NONE);
+        else if (device_active(d) || caljob_active(&d->job)) fnirsi_update_reply(f, UPDATER_BUSY);
+        else d->update_request = true;
     }
 }
 

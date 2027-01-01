@@ -86,6 +86,7 @@ typedef struct { uint32_t held, pressed, released; int32_t turned; uint32_t now;
 void app_init(app_t *a, device_t *d, uint32_t now);
 void app_step(app_t *a, const input_t *in);
 void app_draw(fn_ctx *c, void *app);
+void update_draw(fn_ctx *c, void *app);     /* stays on the screen while the updater works; the updater adds a bar below the text */
 uint32_t app_backlight(const app_t *a);                 /* 0 = screen asleep */
 const note_t *alarm_tone(uint8_t index, int *count);
 

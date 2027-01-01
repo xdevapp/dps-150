@@ -1,6 +1,7 @@
 /* The device without hardware, for checking PC programs: the real core/ code behind a virtual serial port.
  * sim FILE [ohms]: FILE is a 256 KB flash image (DPS-150P) or the factory settings page (DPS-150);
  * ohms is the load. The first line printed is the path of the port.
+ * A third argument is a file for the image a PC program installs (core/update.c); after that the device starts again, unchanged.
  * Lines starting with '!' are bench events: "!LOAD ohms", "!KEY" (output off by key), "!TRIP n" (fault_t). */
 #define _GNU_SOURCE
 #include <fcntl.h>
@@ -17,6 +18,7 @@
 #include "range.h"
 #include "shot.h"
 #include "fn_fonts.h"
+#include "appflash.h"
 
 static uint8_t rom[0x40000], sector[0x800];
 static bool on; static trip_t trip; static setpoints_t sp; static calibration_t cal; static float load = 100.0f;
@@ -25,6 +27,7 @@ const uint8_t *hw_flash(uint32_t a) { return a >= SECTOR_ADDR && a < SECTOR_ADDR
 bool hw_sector_program(uint32_t off, const uint8_t *p, uint32_t n) { memcpy(sector + off, p, n); return true; }
 bool hw_sector_write(const uint8_t *p, uint32_t n) { memset(sector, 0xFF, sizeof sector); memcpy(sector, p, n); return true; }
 bool hw_bootloader_known(void) { return false; }
+bool hw_updater_known(void) { return !HAS_RANGES; }
 void hw_pd_request(uint32_t v) { (void)v; }
 void hw_play(const note_t *n, int c, uint8_t v) { (void)n; (void)c; (void)v; }
 bool hw_output_on(void) { trip.fault = 0; return on = true; }
@@ -70,6 +73,7 @@ static bool put(const char *s, uint32_t n)
     return true;
 }
 static void frame_send(const uint8_t *p, uint32_t n, bool must) { (void)must; (void)put((const char *)p, n); }
+static void upd_send(const uint8_t *p, uint32_t n) { (void)put((const char *)p, n); }
 static int cut;                                             /* "!CUT n": a key press aborts the next n screenshots */
 static bool stop(void) { return cut > 0; }
 static void lcd(void *u, int x, int y, int w, int h, const uint16_t *px) { (void)u; (void)x; (void)y; (void)w; (void)h; (void)px; }
@@ -124,6 +128,14 @@ int main(int argc, char **argv)
             }
             if (d.shot_request) { d.shot_request = false; shot_send(&ui, &app, put, stop); if (cut) cut--; }
             n = 0;
+        }
+        if (d.update_request) {
+            static update_t up; update_init(&up, upd_send);
+            d.update_request = false; device_flush(&d); fnirsi_update_reply(&fn, UPDATER_READY);
+            while (!up.done) { struct pollfd q = { m, POLLIN, 0 }; poll(&q, 1, 5); for (char c; read(m, &c, 1) == 1;) update_feed(&up, (uint8_t)c, ms()); }
+            FILE *w = argc > 3 ? fopen(argv[3], "wb") : NULL;
+            if (w) { fwrite(app_rom, 1, up.size, w); fclose(w); }
+            device_load(&d, hw_flash(STOCK_PAGE_ADDR), sector); fnirsi_init(&fn, frame_send); n = 0; seen = ms();
         }
         input_t in = { 0, 0, 0, 0, now };
         app_step(&app, &in);

@@ -44,6 +44,7 @@ public enum Reg {
     public static let cell: UInt8 = 233            // write: limits of a cell, or load a cell
     public static let program: UInt8 = 234         // write
     public static let run: UInt8 = 235             // write: 1 = start; comes back as ProgramRun
+    public static let update: UInt8 = 236          // write "UPD1": start the updater, see FirmwareUpdate
     public static let all: UInt8 = 255
 }
 

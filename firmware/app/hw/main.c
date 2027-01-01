@@ -114,6 +114,21 @@ int main(void)
             bootloader_enter();
         }
 
+        if (dev.update_request) {
+            dev.update_request = false;
+            hw_output_off();
+            device_flush(&dev);
+            if (asleep) lcd_refresh();
+            backlight(app_backlight(&app) ? app_backlight(&app) : 8);
+            fn_frame(&ui, update_draw, &app);
+            const bool ok = updater_store();
+            fnirsi_update_reply(&fnirsi, ok ? UPDATER_READY : UPDATER_FAILED);
+            for (uint32_t t = millis(); millis() - t < 100; ) usb_poll();
+            if (ok) { usb_detach(); delay_ms(50); updater_enter(); }
+            asleep = false; app.asleep = false;
+            fn_frame(&ui, app_draw, &app);
+        }
+
         if (app.asleep != asleep) { asleep = app.asleep; lcd_state(asleep); }
         if (asleep) { __asm volatile("wfi"); continue; }
         backlight(app_backlight(&app));

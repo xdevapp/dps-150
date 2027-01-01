@@ -55,6 +55,7 @@ typedef struct { volatile uint32_t ctrl1, ctrl2, sts, dt; } spi_t;
 #define SYST_RVR REG(0xE000E014u)
 #define SYST_CVR REG(0xE000E018u)
 #define SCB_ICSR REG(0xE000ED04u)
+#define SCB_AIRCR REG(0xE000ED0Cu)
 #define SCB_VTOR REG(0xE000ED08u)
 #define NVIC_ISER(n) REG(0xE000E100u + 4u * (n))
 #define NVIC_ICER(n) REG(0xE000E180u + 4u * (n))

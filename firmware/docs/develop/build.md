@@ -92,7 +92,7 @@ Run them in `app/`. Each prints its result in the last lines and ends with a non
 | Command | What it checks | Time here |
 |---|---|---|
 | `make test` | DPS-150: the C code of `app/core` against the Rust code of opendps150 `dps-core` with the same inputs, also built with sanitizers; then commands, keys and every screen on the PC | 45 s |
-| `make emu` | the DPS-150 image in a processor emulator: see below | 20 s |
+| `make emu` | the DPS-150 image in a processor emulator: see below | 1 min with `-j3` |
 | `make test150p` | DPS-150P: the same PC checks with the current ranges, then the DPS-150P image in the emulator | 55 s |
 | `make all` | `test`, `fw`, `emu`, `fw150p`, `test150p` together | 2 min |
 | `make -j6 testpc` | the Python library `pc/dps.py` and the MCP server `pc/dps_mcp.py` against the device simulated on the PC, both models | 45 s |
@@ -165,6 +165,10 @@ the timers, the ADC, the flash controller and the display:
 - the picture that the image sends to the display (`app/build/emu_*.ppm`);
 - DPS-150P: the range switches PC6 and PC7, the comparator inputs PC0 and PC1, the hardware protection on PC8 and
   PC9, and the state of the pins and timers before the first **RUN** (output off, range A, the pulse on PC9).
+
+`app/tests/emulate_update.py` installs an image through the [updater](../install.md#update-from-the-mac-app): which of
+the two programs may write where, that the updater never runs from flash, and what happens after a power cut at each
+step. With a dump of your own device as the last argument, its factory bootloader takes part in every restart.
 
 The output itself is a simple model, and USB is not modelled. The flash content for these checks is made by
 `app/tests/mkflash.py` with round nominal values; it contains no code of the manufacturer.

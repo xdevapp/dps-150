@@ -1,5 +1,8 @@
 #include "at32.h"
 #include "board.h"
+#include "device.h"
+#include "update.h"
+#include <string.h>
 
 extern uint32_t _estack, _sdata, _edata, _sidata, _sbss, _ebss;
 int main(void);
@@ -13,11 +16,12 @@ void Fault_Handler(void)
     for (;;) { }
 }
 
+static const char version[] = FW_VERSION;    /* a PC program reads it from the file */
 #define F Fault_Handler
 #define F4 F, F, F, F
 #define F16 F4, F4, F4, F4
 __attribute__((section(".vectors"), used)) static void (*const vectors[16 + 76])(void) = {
-    (void (*)(void))&_estack, Reset_Handler, F, F, F, F, F, 0, 0, 0, 0, F, F, 0, F, SysTick_Handler,
+    (void (*)(void))&_estack, Reset_Handler, F, F, F, F, F, (void (*)(void))IMAGE_MAGIC, (void (*)(void))version, 0, 0, F, F, 0, F, SysTick_Handler,
 #if HAS_RANGES
     F4, F, F, EXINT0_Handler, EXINT1_Handler, F, F, F, DMA1_CH1_Handler,    /* 0..11 */
     F4, F4, F, F, F, EXINT9_5_Handler, TMR9_Handler,    /* 12..24 */

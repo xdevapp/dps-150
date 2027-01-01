@@ -13,6 +13,7 @@ const uint8_t *hw_flash(uint32_t a) { return a >= SECTOR_ADDR && a < SECTOR_ADDR
 bool hw_sector_program(uint32_t off, const uint8_t *p, uint32_t n) { memcpy(sector + off, p, n); return true; }
 bool hw_sector_write(const uint8_t *p, uint32_t n) { memset(sector, 0xFF, sizeof sector); memcpy(sector, p, n); return true; }
 bool hw_bootloader_known(void) { return false; }
+bool hw_updater_known(void) { return false; }
 void hw_pd_request(uint32_t v) { pd = v; }
 void hw_play(const note_t *n, int c, uint8_t v) { (void)n; (void)c; (void)v; }
 static bool allow_on; bool hw_output_on(void) { starts++; return out_on = allow_on; }
@@ -316,6 +317,7 @@ static void at_menu(void) { d.extra.off_time = 6; app2.screen = SCR_LIST; app2.p
 static void at_reload(void) { CHECK(device_save(&d), "saved"); device_load(&d, hw_flash(STOCK_PAGE_ADDR), sector); app_init(&app2, &d, now2); }
 static void at_trip(fault_t f) { out_on = false; trip = (trip_t){ .fault = (uint8_t)f }; }
 #include "autotest.h"
+#include "appflash.h"
 static void t_autooff(const char *dir) { at_dir = dir; allow_on = true; trip.fault = 0; out_on = pc = false; memset(sector, 0xFF, sizeof sector); device_load(&d, hw_flash(STOCK_PAGE_ADDR), sector); app_init(&app2, &d, now2); at_menu(); t_auto(); t_pc(); allow_on = false; }
 
 int main(int argc, char **argv)
