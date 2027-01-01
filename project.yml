@@ -36,6 +36,8 @@ targets:
       - Sources/DPS150Control
       # The localisations (macOS picks the language) and the icon.
       - Resources
+      - path: Sources/DPSBridgeKit/Fonts
+        buildPhase: resources
     dependencies:
       - package: DPS150Kit
         product: DPS150Kit

@@ -43,9 +43,10 @@ public extension Font {
 /// The face the firmware's raster fonts are made from; its licence lies next to it.
 private let face = "UbuntuCondensed-Regular"
 /// It has no ▶ and ⚠: in the strings they carry U+FE0E, or iOS would draw them as colour emoji.
-/// Registered from the package's own resources, so both apps and `swift run` get it alike.
+/// Both project.yml files put the file into the app itself: as a resource of the package it came in a bundle of its own,
+/// which the export for the Mac App Store left with the wrong signature (ITMS-90284). `swift run` gets the system font.
 private let hasFace: Bool = {
-    guard let url = Bundle.module.url(forResource: face, withExtension: "ttf", subdirectory: "Fonts") else { return false }
+    guard let url = Bundle.main.url(forResource: face, withExtension: "ttf") else { return false }
     return CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
 }()
 /// Sizes of the text styles at the default setting of iOS; the face looks smaller than the system's.

@@ -12,7 +12,7 @@ let package = Package(
         .library(name: "DPS150Kit", targets: ["DPS150Kit"]),
     ],
     targets: [
-        .target(name: "DPSBridgeKit", resources: [.copy("Fonts")]),
+        .target(name: "DPSBridgeKit", exclude: ["Fonts"]),
         .target(name: "DPS150Kit", dependencies: ["DPSBridgeKit"]),
         .executableTarget(name: "DPS150Control", dependencies: ["DPS150Kit"]),
         .testTarget(name: "DPS150KitTests", dependencies: ["DPS150Kit"]),
