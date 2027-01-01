@@ -122,8 +122,8 @@ If the cable falls out in the middle, connect it again: the updater starts by it
 the same button finishes the update. There are two short moments, while the first 2 KB are being written at the beginning
 and at the end, when a power loss leaves nothing to start. Then use **Home** and the disk, as above.
 
-Tested in a processor emulator with the power cut at every step, and with the app against the simulated device. Not yet
-on a real one.
+Tested in a processor emulator with the power cut at every step, and with the app against the simulated device. On one
+real DPS-150 an update from the app went through; an interrupted one has not been tried there.
 
 ### Update from the PC, without the key
 
