@@ -5,6 +5,7 @@
 // Enabled only if Info.plist has a non-empty DPSUpdateRepo ("owner/repository") —
 // project.yml sets it for the regular build; in the App Store build it is empty
 // (the App Store does the updating there) and `swift run` has no such key.
+// The firmware comes from DPSFirmwareRepo, which the App Store build has as well.
 // Installing works only when the app is signed with a certificate that has a Team ID:
 // the downloaded build must satisfy the designated requirement of the current one (the same
 // identifier and the same team). Ad-hoc builds have nothing to check against — for those
@@ -42,7 +43,11 @@ struct Release: Decodable {
 @Observable final class Updater {
     static let shared = Updater()
 
-    let repo = (Bundle.main.object(forInfoDictionaryKey: "DPSUpdateRepo") as? String).flatMap { $0.isEmpty ? nil : $0 }
+    private static func repo(_ key: String) -> String? {
+        (Bundle.main.object(forInfoDictionaryKey: key) as? String).flatMap { $0.isEmpty ? nil : $0 }
+    }
+    let repo = Updater.repo("DPSUpdateRepo")
+    private let firmwareRepo = Updater.repo("DPSFirmwareRepo")
     let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
     var available: Release?
     var installing = false
@@ -81,8 +86,8 @@ struct Release: Decodable {
     /// Called once per connection. Silent when there is nothing newer, no network, or the device is busy.
     func checkFirmware(installed: String) {
         // DPS150_FIRMWARE_URL — as DPS150_UPDATE_URL, for the list of releases.
-        guard let repo, let url = URL(string: ProcessInfo.processInfo.environment["DPS150_FIRMWARE_URL"]
-                                      ?? "https://api.github.com/repos/\(repo)/releases?per_page=100") else { return }
+        guard let firmwareRepo, let url = URL(string: ProcessInfo.processInfo.environment["DPS150_FIRMWARE_URL"]
+                                              ?? "https://api.github.com/repos/\(firmwareRepo)/releases?per_page=100") else { return }
         URLSession.shared.dataTask(with: url) { data, _, _ in
             guard let all = data.flatMap({ try? JSONDecoder().decode([Release].self, from: $0) }),
                   let tag = newerFirmware(tags: all.map(\.tag_name), than: installed),

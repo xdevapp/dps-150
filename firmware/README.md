@@ -4,10 +4,10 @@ Firmware in C that replaces the factory firmware of two bench power supplies, th
 DPS-150P, with a Python library and an MCP server to control the device from a PC. The project is not made or
 supported by FNIRSI: you install and use it at your own risk.
 
-It is based on [dps-150p-open](https://github.com/mykobzar/dps-150p-open) 0.4.2 by Mykola Kobzar. Version 0.8.0 adds
+It is based on [dps-150p-open](https://github.com/mykobzar/dps-150p-open) 0.4.2 by Mykola Kobzar. Version 0.8.1 adds
 battery charging, a fuse, soft start, a program of steps, on-off cycles, Russian screens and the factory USB protocol:
 [CHANGELOG.md](CHANGELOG.md). It has been installed on one DPS-150 and never run on a DPS-150P:
-[what is tested](docs/status.md#what-is-tested-in-080).
+[what is tested](docs/status.md#what-is-tested-in-081).
 
 | | |
 |---|---|
@@ -24,8 +24,8 @@ You need the device, a PC and a micro-USB cable that carries data.
 
 | Your device | Download |
 |---|---|
-| **DPS-150P** | no 0.8.0 file yet, see [Firmware files](release/README.md) |
-| **DPS-150** | **[Download DPS-150.bin](https://github.com/xdevapp/dps-150/releases/download/firmware-v0.8.0/DPS-150.bin)** |
+| **DPS-150P** | no 0.8.1 file yet, see [Firmware files](release/README.md) |
+| **DPS-150** | **[Download DPS-150.bin](https://github.com/xdevapp/dps-150/releases/download/firmware-v0.8.1/DPS-150.bin)** |
 
 > **Before you copy the file**
 >
@@ -80,7 +80,7 @@ The same list with a short description of each page: [docs/README.md](docs/READM
 
 | | DPS-150 | DPS-150P |
 |---|---|---|
-| Firmware file | [`DPS-150.bin`](https://github.com/xdevapp/dps-150/releases/download/firmware-v0.8.0/DPS-150.bin) | `DPS-150P.bin` ([Firmware files](release/README.md)) |
+| Firmware file | [`DPS-150.bin`](https://github.com/xdevapp/dps-150/releases/download/firmware-v0.8.1/DPS-150.bin) | `DPS-150P.bin` ([Firmware files](release/README.md)) |
 | Setpoints | up to 30 V and 5.1 A | up to 30 V and 5.1 A |
 | Current on the screen | amperes, in steps of 1 mA | µA, mA or A, chosen automatically; steps of 0.1 µA in the µA range |
 | Power on the screen | watts, in steps of 10 mW | from mW with steps of 1 µW up to watts |
@@ -222,7 +222,7 @@ The limits of this firmware: [docs/status.md](docs/status.md).
 The firmware runs on the DPS-150 and the DPS-150P. On both models it shows and sets voltage and current, protects,
 draws the graph, counts, turns off by itself, calibrates and talks to a PC; on the DPS-150P it also switches the
 current ranges and uses the hardware overcurrent protection (when the overcurrent limit is below 5.100 A). The table,
-the measured values and what version 0.8.0 was tested on: [docs/status.md](docs/status.md).
+the measured values and what version 0.8.1 was tested on: [docs/status.md](docs/status.md).
 
 ## Safety
 

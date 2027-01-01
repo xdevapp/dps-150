@@ -250,7 +250,7 @@ empty.
 ### `supply_status`
 
 ```text
-{"model": "DPS-150", "serial": "513000000000000000000001", "firmware": "0.8.0", "output_on": false,
+{"model": "DPS-150", "serial": "513000000000000000000001", "firmware": "0.8.1", "output_on": false,
  "off_reason": "NONE", "set_volts": 3.56, "set_amps": 1.0,
  "measured": {"volts": 0.0, "amps": 0.0, "vin": 20.0, "temp": 25.0},
  "statistics": {"min_a": null, "mean_a": null, "max_a": null, "mah": 0.0, "mwh": 0.0, "seconds": 0.0},

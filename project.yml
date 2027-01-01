@@ -61,6 +61,8 @@ targets:
         # "owner/repository" whose GitHub Releases the app checks for updates.
         # Empty turns the updater off, which is what the App Store build wants.
         DPSUpdateRepo: $(DPS_UPDATE_REPO)
+        # The same for the firmware of the device, in every build: no store updates that.
+        DPSFirmwareRepo: $(DPS_FIRMWARE_REPO)
     settings:
       base:
         # One identifier for every build: the Mac App Store's, the GitHub
@@ -86,6 +88,7 @@ targets:
         CODE_SIGN_STYLE: Manual
         ENABLE_HARDENED_RUNTIME: YES
         DPS_UPDATE_REPO: xdevapp/dps-150
+        DPS_FIRMWARE_REPO: xdevapp/dps-150
       configs:
         Debug:
           ENABLE_HARDENED_RUNTIME: NO

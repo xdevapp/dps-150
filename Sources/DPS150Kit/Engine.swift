@@ -124,7 +124,7 @@ public final class Engine {
             emit(.chargeFinished(msg, ok: ok, byUser: userStop))
         }
         timer.schedule(deadline: .now() + 2, repeating: 2)
-        timer.setEventHandler { [unowned self] in poll() }
+        timer.setEventHandler { [weak self] in self?.poll() }   // may fire while the last reference goes away
         timer.resume()
     }
 

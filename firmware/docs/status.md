@@ -1,7 +1,7 @@
 # What does the firmware do on each model?
 
 For anyone who wants to know what they get before they install it. This page has the table of functions of firmware
-0.8.0 for the DPS-150 and the DPS-150P, a list of what is not there, and measured values with the conditions of each
+0.8.1 for the DPS-150 and the DPS-150P, a list of what is not there, and measured values with the conditions of each
 measurement.
 
 ## Functions
@@ -67,7 +67,9 @@ measurement.
   [recovery.md](recovery.md).
 - The debug commands `SYST:DEB:DITH`, `SYST:DEB:RAMP` and `SYST:DEB:SEQ`: they answer with error -200.
 
-## What is tested in 0.8.0
+## What is tested in 0.8.1
+
+0.8.1 changes only the layout of the main screen. The tests on a real device below were made with 0.8.0 and older.
 
 | What | How |
 |---|---|

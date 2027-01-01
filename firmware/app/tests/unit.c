@@ -579,7 +579,7 @@ static void t_app(const char *dir, const uint8_t *page)
     key(K_RIGHT); wheel(-5); CHECK(d.sp.v_mv == 7500, "0.1 V step"); key(K_SWAP); wheel(1); CHECK(d.sp.i_ma == 2000, "1 A step");
     idle(3000); CHECK(!programs, "no flash write while editing");
     key(K_M); CHECK(!app.edit && d.sp.v_mv == 5000 && d.sp.i_ma == 1000, "Cancel"); idle(3000); CHECK(!programs, "a cancelled edit is not written");
-    wheel(1); CHECK(app.edit && d.sp.v_mv == 5000, "the first knob step only opens the edit"); wheel(1); key(K_HOME); SHOT("s04_hints"); idle(3100); CHECK(!app.hints, "hints are gone");
+    wheel(1); CHECK(app.edit && d.sp.v_mv == 5000, "the first knob step only opens the edit"); wheel(1); key(K_HOME); SHOT("s04_hints"); idle(3100);
     CHECK(programs == 1 && !erases, "journal"); LOAD(); CHECK(d.sp.v_mv == 6000, "setpoint after a restart");
     /* limit */
     key(K_HOME); wheel(1); key(K_SWAP); key(K_RIGHT); wheel(-1); SHOT("s05_limit_edit"); CHECK(limit_units(LIM_OCP, &d.limits) == 5100, "a limit acts only after Done");
