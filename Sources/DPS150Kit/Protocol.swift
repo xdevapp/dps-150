@@ -45,6 +45,7 @@ public enum Reg {
     public static let program: UInt8 = 234         // write
     public static let run: UInt8 = 235             // write: 1 = start; comes back as ProgramRun
     public static let update: UInt8 = 236          // write "UPD1": start the updater, see FirmwareUpdate
+    public static let charge: UInt8 = 237          // write: start or stop a charge; comes back as ChargeRun
     public static let all: UInt8 = 255
 }
 
@@ -127,7 +128,7 @@ public struct ProgramRun: Equatable {
     public var refusal: UInt8 = 0      // only in the answer to a start: why it did not start
 
     public enum Why {
-        public static let fuse: UInt8 = 5, finished: UInt8 = 6, noStart: UInt8 = 7, key: UInt8 = 8, pc: UInt8 = 9
+        public static let fuse: UInt8 = 5, finished: UInt8 = 6, noStart: UInt8 = 7, key: UInt8 = 8, pc: UInt8 = 9, charge: UInt8 = 11, protection: UInt8 = 12
     }
 
     public init() {}
@@ -141,6 +142,50 @@ public struct ProgramRun: Equatable {
         left = Double(u16(p, off + 8) | u16(p, off + 10) << 16) / 1000
         why = p[off + 12]
         refusal = p[off + 13]
+    }
+}
+
+/// nil — out of the range of the register; what the device can do, it checks itself.
+func chargePayload(_ p: ChargeParams) -> [UInt8]? {
+    let n = [p.v * 1000, p.i * 1000, p.cutoff * 1000, p.maxMin].map { $0.rounded() }, mah = (p.maxMah ?? 0).rounded()
+    guard n.allSatisfy({ (0...65535).contains($0) }), (0...1e6).contains(mah) else { return nil }
+    return n.flatMap { u16Bytes(Int($0)) } + u16Bytes(Int(mah) & 0xFFFF) + u16Bytes(Int(mah) >> 16)
+}
+
+/// How a charge is doing that the device runs itself (firmware 0.8.0 and later).
+public struct ChargeRun: Equatable {
+    static let length = 20
+    /// charge_state_t of the firmware
+    public enum State: UInt8 { case idle, running, done, doneByCapacity, off, overvoltage, timeout, noCurrent, noInput }
+    public var state = State.idle
+    public var refusal: UInt8 = 0      // only in the answer to a start: why it did not start
+    public var cv = false
+    public var low = 0                 // seconds the current has been below the threshold
+    public var elapsed = 0.0           // seconds
+    public var mah = 0.0
+    public var v = 0.0
+    public var i = 0.0
+    public var cutoff = 0.0
+    public var why: UInt8 = 0          // why the output is off, `ProgramRun.Why`; from 12 — protection
+    public var running: Bool { state == .running }
+
+    public init() {}
+    init(_ p: [UInt8]) {
+        state = State(rawValue: p[0]) ?? .off
+        refusal = p[1]
+        cv = p[2] == 1
+        low = Int(p[3])
+        elapsed = Double(u16(p, 4) | u16(p, 6) << 16) / 1000
+        mah = f32(p, 8)
+        v = Double(u16(p, 12)) / 1000
+        i = Double(u16(p, 14)) / 1000
+        cutoff = Double(u16(p, 16)) / 1000
+        why = p[18]
+    }
+    var payload: [UInt8] {
+        let ms = Int(elapsed * 1000)
+        return [state.rawValue, refusal, cv ? 1 : 0, UInt8(low)] + u16Bytes(ms & 0xFFFF) + u16Bytes(ms >> 16) + f32Bytes(mah)
+            + [v, i, cutoff].flatMap { u16Bytes(Int(($0 * 1000).rounded())) } + [why, 0]
     }
 }
 
@@ -219,6 +264,7 @@ public struct DeviceState {
     public var maxCurrent: Double?
     public var extras: DeviceExtras?   // nil — another firmware, or an older one
     public var run: ProgramRun?
+    public var charge: ChargeRun?      // nil — the device cannot charge by itself on request: another firmware, or an older one
 
     /// Whether to ask for `Reg.extras`: the factory firmware calls itself "V1.x", ours is a plain "0.6.0".
     var mayHaveExtras: Bool { fwVersion.map { $0.first?.isNumber == true } ?? false }
@@ -263,6 +309,7 @@ public func apply(_ f: Frame, to s: inout DeviceState) -> UpdateKind? {
         s.extras = e
         s.run = ProgramRun(p, 72)
     case Reg.run where p.count >= ProgramRun.length: s.run = ProgramRun(p)
+    case Reg.charge where p.count >= ChargeRun.length: s.charge = ChargeRun(p)
     case Reg.outputEnable where !p.isEmpty: s.outputOn = p[0] == 1
     case Reg.protection where !p.isEmpty: s.protection = protectionName(p[0])
     case Reg.mode where !p.isEmpty: s.mode = p[0] == 0 ? "CC" : "CV"

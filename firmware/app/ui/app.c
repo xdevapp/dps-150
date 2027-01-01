@@ -362,6 +362,10 @@ static void charge_watch(app_t *a)
     const note_t *t = alarm_tone(d->sound.alarm_tone, &n);
     (void)device_charging(d);
     if (d->charge.state != CHG_RUN && hw_output_is_on()) d->charge.state = CHG_IDLE;    /* turned on again, from the PC: the result is history */
+    if (a->charge_was != CHG_RUN && d->charge.state == CHG_RUN && (a->edit || a->screen != SCR_MAIN)) {    /* started from the PC */
+        if (a->edit) edit_end(a, false);
+        if (a->screen != SCR_CAL) go(a, SCR_MAIN);
+    }
     if (a->charge_was == CHG_RUN && d->charge.state > CHG_RUN) {
         a->asleep = false; a->active_at = a->now;
         if (a->edit) edit_end(a, false);

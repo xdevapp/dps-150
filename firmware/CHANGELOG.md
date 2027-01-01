@@ -3,6 +3,13 @@
 For someone who takes a prebuilt file or updates. Each entry lists what the firmware of that version does. Where the
 file is: [release/](release/README.md). Up to 0.4.2 this is the history of the base project, dps-150p-open.
 
+## 0.8.0
+
+- A program on a PC can start a charge that the device runs by itself, with its own voltage, current and stops: it goes
+  on when the program is closed or the cable is pulled out. New register `ED` of the
+  [FNIRSI protocol](docs/pc/fnirsi-protocol.md#registers-of-this-firmware). The Mac app uses it, and through the Mac the
+  iPad and the iPhone.
+
 ## 0.7.0
 
 - The Mac app can install a new firmware over the serial port, without the key and without the disk. An update that was

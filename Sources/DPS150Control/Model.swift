@@ -287,6 +287,7 @@ private func savePanel(_ title: String, _ name: String) -> URL? {
             state = DeviceState()
             outOnSince = nil
             progRunning = false
+            charging = false
             connLabel = L("Не подключено")
             connColor = cDim
         case .frame(let s, let kind, let reg):

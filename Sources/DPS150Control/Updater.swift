@@ -96,7 +96,7 @@ struct Release: Decodable {
     }
 
     func install(_ rel: Release) {
-        if AppModel.shared.charging {
+        if AppModel.shared.engine.chargeNeedsApp {
             return alert(L("Идёт заряд. Обновите приложение после его окончания."))
         }
         if AppModel.shared.updating != nil {

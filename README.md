@@ -79,7 +79,9 @@ can try everything, including a full charge.
     lost connection, or if no current ever flows;
   - offers to set OVP and OCP slightly above the target voltage and charge current
     as a hardware safeguard; the previous values come back after the charge;
-  - macOS notification with sound when done; the Mac does not sleep while charging.
+  - macOS notification with sound when done; the Mac does not sleep while charging;
+  - with our own firmware 0.8.0 or later the device runs the charge and its stops by itself: it goes on if the app is
+    closed or the cable is pulled.
 - **Functions of our own firmware** (DPS-150 with [firmware](firmware/) 0.6.0 or later, not released yet): a program of up to 8 voltages
   with their times, on-off cycles, a fuse at the current limit, soft start, and OVP/OCP of each preset. The device runs
   the program itself, so it goes on if the app is closed or the cable is pulled. From firmware 0.7.0 on, the app also
@@ -97,8 +99,8 @@ can try everything, including a full charge.
 
 ## ⚠ Safety
 
-This app switches a power supply that may have lithium cells attached. Charging
-stops are implemented **in software**: if the app or the Mac hangs, only the
+This app switches a power supply that may have lithium cells attached. With the
+factory firmware, charging stops are implemented **in software**: if the app or the Mac hangs, only the
 device's own OVP/OCP protect the cell — set them before charging. Check the cell
 chemistry tab and the profile (the wrong one overcharges the battery), never leave a charging cell unattended,
 and use the app at your own risk. Lead-acid and NiMH charging has so far been

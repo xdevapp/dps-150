@@ -1,21 +1,22 @@
 /* The factory USB protocol (binary frames), beside SCPI on the same port, so that programs written for the factory
  * firmware work. A frame starts with 0xF1, a byte that no SCPI line contains. Unlike in the factory firmware, an open session
- * does not lock the keys, and requests are answered without a session too. Registers E8 to EC are this firmware's own.
+ * does not lock the keys, and requests are answered without a session too. Registers E8 to ED are this firmware's own.
  * Reference: docs/pc/fnirsi-protocol.md. */
 #ifndef FNIRSI_H
 #define FNIRSI_H
 #include "device.h"
 
 #define RUN_LEN 14
+#define CHARGE_LEN 20
 
 typedef struct {
     void (*send)(const uint8_t *p, uint32_t n, bool must);  /* must = false: may be dropped if the PC does not read */
     uint8_t buf[56], n;
     uint32_t byte_at;                       /* time of the last byte: a frame that stops half-way does not swallow the text after it */
     bool session, metering;
-    bool own;                               /* the program in this session knows the registers E8 to EB */
+    bool own;                               /* the program in this session knows the registers E8 to ED */
     uint8_t on, fault, cv;                  /* last values sent */
-    uint8_t run[RUN_LEN];
+    uint8_t run[RUN_LEN], charge[CHARGE_LEN];
     uint32_t tick;
 } fnirsi_t;
 

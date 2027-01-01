@@ -268,3 +268,12 @@
 "Прибор не отвечает. Проверьте кабель и порт." = "The device does not answer. Check the cable and the port.";
 "Прибор не принял прошивку." = "The device did not accept the firmware.";
 "Обновление прервано. Прибор ждёт прошивку: подключите его к компьютеру и повторите обновление." = "The update was interrupted. The device is waiting for the firmware: connect it to the computer and repeat the update.";
+"Заряд продолжается: его ведёт сам прибор." = "The charge goes on: the device runs it by itself.";
+"Заряд не начат: %@" = "The charge did not start: %@";
+"Напряжение выше цели — аварийный стоп" = "Voltage above the target — emergency stop";
+"Входного напряжения не хватает, заряд остановлен" = "The input voltage is too low, charge stopped";
+"Заряд остановлен кнопкой прибора" = "Charge stopped with the device's key";
+"Прибор выключил выход, заряд прерван" = "The device switched the output off, charge aborted";
+"напряжение на аккумуляторе выше конечного: проверьте тип" = "the battery voltage is above the target: check the type";
+"прибор не принимает такие значения" = "the device does not take these values";
+"Заряд ведёт сам прибор: он продолжится, даже если закрыть приложение или вынуть кабель. Остановить его можно здесь или кнопкой RUN на приборе. Когда в режиме CV ток держится ниже порога 10 с, прибор выключит выход. Аварийный стоп — при срабатывании защиты, напряжении выше цели на 0.15 В и по таймауту. OVP и OCP на время заряда прибор ставит сам." = "The device runs the charge by itself: it goes on even if you close the app or unplug the cable. Stop it here or with the RUN key on the device. When the current in CV stays below the threshold for 10 s, the device switches the output off. Emergency stop: a protection trips, the voltage is 0.15 V above the target, or the time limit is reached. The device sets OVP and OCP for the charge by itself.";

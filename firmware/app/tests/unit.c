@@ -225,7 +225,7 @@ static void t_fnirsi(const uint8_t *page)
     for (const char *s = "*IDN?\n"; *s; s++) CHECK(!fnirsi_feed(&fr, &d, (uint8_t)*s, 1000), "text");
     fnirsi_feed(&fr, &d, 0xF1, 1000); fnirsi_feed(&fr, &d, 0xA1, 1000); CHECK(!fnirsi_feed(&fr, &d, 'V', 1300), "half a frame does not swallow the text after it");
     static const uint8_t junk[] = { 0xF1, 0xB1, 0xF1, 0xA1, 0xFF, 1, 0, 0 }; fout_n = 0; for (size_t i = 0; i < sizeof junk; i++) fnirsi_feed(&fr, &d, junk[i], 2000); CHECK(fout_n == 144, "a frame after a broken one");
-    for (int i = 0; i < 300000; i++) { static const uint8_t w[] = { 0xF1, 0xA1, 0xB1, 0xC1, 0xC2, 0xD1, 0xDB, 0xFF, 0, 1, 4, 0xE8, 0xE9, 0xEA, 0xEB, 44 }; fout_n = 0; fnirsi_feed(&fr, &d, rnd() % 4 ? w[rnd() % 16] : (uint8_t)rnd(), 3000); CHECK(d.sp.v_mv <= V_MAX_MV && d.sp.i_ma <= I_MAX_MA && fr.n < sizeof fr.buf, "garbage"); }
+    for (int i = 0; i < 300000; i++) { static const uint8_t w[] = { 0xF1, 0xA1, 0xB1, 0xC1, 0xC2, 0xD1, 0xDB, 0xFF, 0, 1, 4, 0xE8, 0xE9, 0xEA, 0xEB, 0xED, 12, 44 }; fout_n = 0; fnirsi_feed(&fr, &d, rnd() % 4 ? w[rnd() % sizeof w] : (uint8_t)rnd(), 3000); CHECK(d.sp.v_mv <= V_MAX_MV && d.sp.i_ma <= I_MAX_MA && fr.n < sizeof fr.buf, "garbage"); }
     device_off(&d, WHY_KEY); pw_trip.fault = 0;
 }
 
@@ -272,6 +272,18 @@ static void t_charge(const uint8_t *page)
     CHECK(chg_start(CHG_LI_FULL, 0, 1000, 1) == CHARGE_OK, "-"); chg_run(239 * 600, 0, 0); CHECK(d.charge.state == CHG_RUN, "still charging"); chg_run(700, 0, 0); CHECK(d.charge.state == CHG_TIMEOUT && !pw_on, "time limit");
     emf = 0; CHECK(chg_start(CHG_LI_FULL, 0, 1000, 1) == CHARGE_OK, "-"); chg_run(150, 0, 0); CHECK(d.charge.state == CHG_NO_CURRENT && !pw_on, "no battery");
     pw_on = true; CHECK(chg_start(CHG_LI_FULL, 0, 1000, 1) == CHARGE_BUSY, "not with the output on"); pw_on = false; pw_dead = true; CHECK(chg_start(CHG_LI_FULL, 0, 1000, 1) == CHARGE_NO_START && d.charge.state == CHG_IDLE, "-"); pw_dead = false;
+    /* from a PC */
+    CHECK(charge_plan_custom(4200, 400, 5, 240, 0, &p) && p.cut_a == 0.01f && !(p.max_ah > 0) && p.max_ms == 240u * 60000u, "plan of a PC");
+    CHECK(!charge_plan_custom(30001, 400, 80, 240, 0, &p) && !charge_plan_custom(4200, 5101, 80, 240, 0, &p) && !charge_plan_custom(4200, 9, 80, 240, 0, &p) && !charge_plan_custom(999, 400, 80, 240, 0, &p) && !charge_plan_custom(4200, 400, 80, 0, 0, &p) && !charge_plan_custom(4200, 400, 80, 2881, 0, &p) && !charge_plan_custom(4200, 400, 0, 240, 0, &p), "values out of range");
+    uint8_t z = 0, one1 = 1; uint16_t q[6] = { 4200, 500, 100, 240, 0, 0 }; emf = 3.95f; soc = 0.5f; d.charge.state = CHG_IDLE; d.out_set.fuse = 1; fnirsi_init(&fr, fsend); chg_run(3, 0, 0);
+    fput(0xC1, 0, &one1, 1); fput(0xA1, 0xE8, &z, 1); fput(0xA1, 0xED, &z, 1); CHECK(fout_n == 25 && fout[2] == 0xED && fout[3] == CHARGE_LEN && fout[4] == CHG_IDLE, "idle"); fnirsi_poll(&fr, &d, true, 0);
+    d.policy.usb_on = false; fput(0xB1, 0xED, q, 12); CHECK(fout[5] == 6 && !pw_on, "not allowed"); d.policy.usb_on = true;
+    q[0] = 30001; fput(0xB1, 0xED, q, 12); CHECK(fout[5] == 7 && !pw_on, "out of range"); q[0] = 3700; fput(0xB1, 0xED, q, 12); CHECK(fout[5] == CHARGE_BATTERY_HIGH && !pw_on, "battery above the target"); q[0] = 4200;
+    fput(0xB1, 0xED, q, 12); CHECK(pw_on && d.charge.state == CHG_RUN && fout[4] == CHG_RUN && !fout[5] && !memcmp(fout + 16, q, 6) && fabsf(pw_lim.ovp_v - 4.5f) < 1e-4f, "started"); fput(0xB1, 0xED, q, 12); CHECK(fout[4] == CHG_RUN && fout[5] == CHARGE_BUSY, "already running");
+    fset(0xC1, 12.0f); CHECK(d.sp.v_mv == 4200, "no setpoint during it"); fout_n = 0; fnirsi_poll(&fr, &d, false, 10); chg_run(200000, 3.7f, 0.5f); CHECK(d.charge.state == CHG_DONE && !pw_on, "goes on without the PC, the fuse does not end it");
+    fput(0xA1, 0xED, &z, 1); CHECK(fout[4] == CHG_DONE && fout[4 + 18] == WHY_CHARGE && fabsf(fval(8) - (float)(d.charge.ah * 1000.0)) < 0.1f && fval(8) > 100, "result");
+    emf = 3.95f; fput(0xC1, 0, &one1, 1); fput(0xA1, 0xE8, &z, 1); fput(0xB1, 0xED, q, 12); CHECK(pw_on, "-"); fnirsi_poll(&fr, &d, true, 0); fput(0xB1, 0xED, &z, 1); CHECK(!pw_on && fout[4] == CHG_OFF && fout[4 + 18] == WHY_PC, "stopped"); fput(0xB1, 0xED, &z, 1);
+    pw_on = true; fput(0xB1, 0xED, &z, 1); CHECK(pw_on, "stops only a charge"); pw_on = false; fput(0xB1, 0xED, q, 12); pw_on = false; pw_trip.fault = FAULT_OCP; fput(0xA1, 0xED, &z, 1); CHECK(fout[4] == CHG_OFF && fout[4 + 18] == WHY_FAULT + FAULT_OCP, "protection"); pw_trip.fault = 0; (void)device_charging(&d); d.charge.state = CHG_IDLE; d.out_set.fuse = 0;
     charge_t c; charge_plan(CHG_LI_FULL, 0, 1000, 1, &p); charge_begin(&c, &p); charge_feed(&c, 20, NAN, 0.5f, false, 3000); CHECK(c.state == CHG_OVERVOLT, "NaN stops the charge");
     /* NiMH: 150 % of the capacity at 0.1C, two cells */
     emf = 2.5f; battery_ah = 2.0f; soc = 0; CHECK(chg_start(CHG_NIMH, 0, 2000, 2) == CHARGE_OK && pw_sp.v_mv == 3200 && pw_sp.i_ma == 200, "NiMH"); chg_run(600000, 2.5f, 0.2f); CHECK(d.charge.state == CHG_DONE_CHARGE && fabs(d.charge.ah - 3.0) < 0.01, "NiMH by charge: %d %g", d.charge.state, d.charge.ah);
@@ -546,6 +558,7 @@ static void t_charge_ui(const uint8_t *page)
     emf = 3.9f; START(); idle(3000); trip_now(FAULT_OCP); idle(200); CHECK(app.fault, "fault"); SHOT("c09_fault"); key(K_SWAP); CHECK(!app.fault && d.charge.state == CHG_OFF, "then the reminder to disconnect the battery"); key(K_SWAP);
     emf = 4.6f; idle(200); START(); CHECK(!pw_on && app.note && app.screen == SCR_CHARGE, "battery above the target"); SHOT("c10_refused"); key(K_HOME);
     emf = 3.9f; idle(200); START(); idle(1000); ask("OUTP OFF", ""); idle(200); CHECK(d.charge.state == CHG_OFF, "-"); ask("OUTP ON", ""); idle(200); CHECK(d.charge.state == CHG_IDLE && pw_on, "turned on from the PC: the result is gone"); ask("OUTP OFF", ""); idle(200);
+    charge_plan_t pc; charge_plan_custom(4200, 400, 80, 240, 0, &pc); d.charge.state = CHG_IDLE; idle(200); key(K_HOME); CHECK(app.screen == SCR_LIST && device_charge_start(&d, &pc) == CHARGE_OK, "from the PC, with the menu open"); idle(200); CHECK(app.screen == SCR_MAIN, "the charge is shown"); key(K_RUN); CHECK(!pw_on && d.charge.state == CHG_OFF, "RUN stops it"); key(K_SWAP);
     d.light = true; fn_set_theme(&ua, FN_LIGHT); START(); idle(5000); SHOT("c11_light"); key(K_RUN); key(K_SWAP); d.light = false; fn_set_theme(&ua, FN_DARK);
     emf = 0; d.sp = (setpoints_t){ 5000, 1000 };
 }

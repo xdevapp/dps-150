@@ -29,6 +29,14 @@ bool charge_plan(charge_type_t type, int rate, uint32_t mah, int cells, charge_p
     return p->sp.v_mv <= V_MAX_MV;
 }
 
+bool charge_plan_custom(uint32_t mv, uint32_t ma, uint32_t cut_ma, uint32_t minutes, uint32_t max_mah, charge_plan_t *p)
+{
+    if (mv < 1000u || mv > V_MAX_MV || ma < 10u || ma > I_MAX_MA || !minutes || minutes > 2880u || max_mah > 150000u || (!cut_ma && !max_mah)) return false;
+    if (cut_ma && cut_ma < 10u) cut_ma = 10;
+    *p = (charge_plan_t){ .sp = { mv, ma }, .cut_a = (float)cut_ma / 1000.0f, .max_ah = (float)max_mah / 1000.0f, .max_ms = minutes * 60000u };
+    return true;
+}
+
 void charge_begin(charge_t *c, const charge_plan_t *p) { *c = (charge_t){ .state = CHG_RUN, .plan = *p }; }
 
 /* The comparisons are written so that NaN stops the charge */

@@ -249,7 +249,7 @@ public final class BridgeServer {
             connected = false
             dev = DeviceState()
             pushState()
-            if program.kind == "steps", program.state == "running" {   // not ours to follow any more
+            if program.state == "running" {   // not ours to follow any more
                 program = ProgramStatus()
                 broadcast(.program(program))
             }

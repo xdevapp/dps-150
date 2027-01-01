@@ -24,6 +24,8 @@ typedef struct {
 } charge_plan_t;
 /* rate: index; mah: capacity; cells: NiMH only. false: impossible combination */
 bool charge_plan(charge_type_t type, int rate, uint32_t mah, int cells, charge_plan_t *p);
+/* The same from a PC, which has its own list of batteries. cut_ma, max_mah: 0 = no such stop, but one of them is needed */
+bool charge_plan_custom(uint32_t mv, uint32_t ma, uint32_t cut_ma, uint32_t minutes, uint32_t max_mah, charge_plan_t *p);
 
 typedef enum { CHG_IDLE, CHG_RUN,
     CHG_DONE, CHG_DONE_CHARGE,              /* success: the current fell; the charge is delivered */

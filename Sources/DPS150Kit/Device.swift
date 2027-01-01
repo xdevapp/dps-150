@@ -196,7 +196,7 @@ public final class Device {
     }
 
     public func refresh(extras: Bool = false) {
-        exchange([frameGet(Reg.all)] + (extras ? [frameGet(Reg.extras)] : []))
+        exchange([frameGet(Reg.all)] + (extras ? [frameGet(Reg.extras), frameGet(Reg.charge)] : []))
     }
 
     /// Registers of our own firmware: written in order, then everything is read back.

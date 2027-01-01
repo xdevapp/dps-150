@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// What runs by itself: a charge (the bridge watches it) and a program of steps or cycles (the
+// What runs by itself: a charge (the bridge watches it, or the device itself from firmware 0.8.0) and a program of steps or cycles (the
 // device runs it, firmware 0.6.0 and later). The screens only fill in the numbers and start;
 // every check is made again on the bridge.
 import DPSBridgeKit

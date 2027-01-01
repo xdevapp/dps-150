@@ -42,13 +42,17 @@ public final class FakeDPS150 {
     private var program: [StepProgram.Step] = []   // the running one: writing another does not change it
     private var due = 0.0
     private var ccSince: Double?
-    private var hasExtras: Bool { fw.hasPrefix("0.6") }
+    private var charge = ChargeRun()
+    private var plan = (max: 0.0, maxMah: 0.0)   // seconds; 0 — no stop by capacity
+    private var since = (start: 0.0, low: 0.0, idle: 0.0)
+    private var hasExtras: Bool { fw.hasPrefix("0.6") || hasCharge }
+    private var hasCharge: Bool { fw.hasPrefix("0.8") }
 
     public var outputOn: Bool { q.sync { outOn } }
     public func protection(_ reg: UInt8) -> Double { q.sync { prot[reg]! } }
 
     public init(speedup: Double = 60, cellCapacityAh: Double = 0.8, startSoc: Double = 0.15,
-                fw: String = "0.6.0 (emu)") {
+                fw: String = "0.8.0 (emu)") {
         var fds: [Int32] = [0, 0]
         precondition(socketpair(AF_UNIX, SOCK_STREAM, 0, &fds) == 0, "socketpair")
         master = fds[0]
@@ -118,6 +122,7 @@ public final class FakeDPS150 {
         let dah = i * dt * speedup / 3600
         soc += dah / cap
         if metering { ah += dah; wh += dah * v }
+        if charge.running { charge.mah += dah * 1000 }
     }
 
     // ---- functions of our firmware --------------------------------------------
@@ -125,7 +130,37 @@ public final class FakeDPS150 {
     private func off(_ why: UInt8) {
         if outOn || run.running { run.why = why }
         run.running = false
+        if charge.running { charge.state = .off }
         outOn = false
+    }
+
+    private func startCharge(_ p: [UInt8]) {
+        func u16(_ at: Int) -> Double { Double(Int(p[at]) | Int(p[at + 1]) << 8) }
+        let v = u16(0) / 1000, i = u16(2) / 1000
+        charge.refusal = outOn || run.running ? 1 : !(1...30).contains(v) || !(0.01...5.1).contains(i) ? 7 : v > vin - 0.3 ? 3 : ocv() > v + 0.15 ? 4 : 0
+        guard charge.refusal == 0 else { return }
+        charge = ChargeRun()
+        charge.state = .running
+        (charge.v, charge.i, charge.cutoff) = (v, i, u16(4) / 1000)
+        plan = (u16(6) * 60, u16(8) + u16(10) * 65536)
+        let now = monotonic()
+        since = (now, now, now)
+        (vset, iset, outOn, ah, wh) = (v, i, true, 0, 0)
+    }
+
+    private func chargeTick(_ now: Double) {
+        guard charge.running else { return }
+        charge.elapsed = now - since.start
+        charge.cv = mode == 1
+        if !(charge.cv && i < charge.cutoff) { since.low = now }
+        if i >= 0.005 { since.idle = now }
+        charge.low = Int(now - since.low)
+        let end: ChargeRun.State? = charge.elapsed >= plan.max ? .timeout
+            : plan.maxMah > 0 && charge.mah >= plan.maxMah ? .doneByCapacity
+            : now - since.idle > 8 && charge.mah < 0.01 ? .noCurrent : now - since.low >= 10 ? .done : nil
+        guard let end else { return }
+        off(ProgramRun.Why.charge)
+        charge.state = end
     }
 
     private func enter(_ now: Double) {
@@ -160,7 +195,7 @@ public final class FakeDPS150 {
     }
 
     private func fuseTick(_ now: Double) {
-        guard outOn, mode == 0, extras.fuse > 0 else { ccSince = nil; return }
+        guard outOn, !charge.running, mode == 0, extras.fuse > 0 else { ccSince = nil; return }
         let since = ccSince ?? now
         ccSince = since
         if now - since >= Double(extras.fuse) / 1000 { off(ProgramRun.Why.fuse) }
@@ -171,6 +206,11 @@ public final class FakeDPS150 {
         func u16(_ v: Int) -> [UInt8] { [UInt8(v & 0xFF), UInt8(v >> 8 & 0xFF)] }
         return [run.running ? 1 : 0, run.live ? 1 : 0, UInt8(run.step), UInt8(run.steps)]
             + u16(run.round) + u16(run.rounds) + u16(left) + u16(left >> 16) + [outOn ? 0 : run.why, run.refusal]
+    }
+
+    private func chargePayload() -> [UInt8] {
+        charge.why = outOn ? 0 : run.why
+        return charge.payload
     }
 
     private func extrasDump() -> [UInt8] {
@@ -190,11 +230,13 @@ public final class FakeDPS150 {
 
     private func tick() {
         let now = monotonic()
-        let was = (outOn, run.why)
+        let was = (outOn, run.why), charging = charge.running
         programTick(now)
         physics(now - last)
         last = now
         fuseTick(now)
+        chargeTick(now)
+        if charging { send(Reg.charge, chargePayload()) }
         if was.0 != outOn { send(Reg.outputEnable, [outOn ? 1 : 0]) }
         if hasExtras, run.running || was != (outOn, run.why) { send(Reg.run, runPayload()) }
         send(Reg.inputVoltage, fb(vin))
@@ -227,6 +269,7 @@ public final class FakeDPS150 {
             case Reg.hardwareVersion: send(t, Array("V1.0".utf8))
             case Reg.firmwareVersion: send(t, Array(fw.utf8))
             case Reg.extras where hasExtras: send(t, extrasDump())
+            case Reg.charge where hasCharge: send(t, chargePayload())
             default: break
             }
             return
@@ -234,8 +277,8 @@ public final class FakeDPS150 {
         guard fr.cmd == Cmd.set, let b = p.first else { return }
         let f = p.count == 4 ? f32(p) : 0
         switch t {
-        case Reg.voltageSet: if !run.running { vset = f }
-        case Reg.currentSet: if !run.running { iset = f }
+        case Reg.voltageSet: if !run.running && !charge.running { vset = f }
+        case Reg.currentSet: if !run.running && !charge.running { iset = f }
         case Reg.outputEnable:
             if b == 1 { if !run.running { outOn = true } } else { off(ProgramRun.Why.pc) }
             send(t, [outOn ? 1 : 0])
@@ -249,7 +292,11 @@ public final class FakeDPS150 {
             extras.ramp = Int(p[2]) | Int(p[3]) << 8
         case Reg.cell where hasExtras && p.count == 5 && b < 6:
             extras.cells[Int(b)] = [Double(Int(p[1]) | Int(p[2]) << 8) / 100, Double(Int(p[3]) | Int(p[4]) << 8) / 1000]
-        case Reg.cell where hasExtras && p.count == 1 && b < 6:
+        case Reg.charge where hasCharge && p.count == 12:
+            startCharge(p)
+            send(t, chargePayload())
+            charge.refusal = 0
+        case Reg.cell where hasExtras && p.count == 1 && b < 6 && !charge.running:
             (vset, iset) = presets[Int(b)]
             if extras.cells[Int(b)][0] > 0 { prot[Reg.ovp] = extras.cells[Int(b)][0] }
             if extras.cells[Int(b)][1] > 0 { prot[Reg.ocp] = extras.cells[Int(b)][1] }

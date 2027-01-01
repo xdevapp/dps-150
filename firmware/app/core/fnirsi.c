@@ -4,10 +4,11 @@
 
 enum { HOST = 0xF1, DEV = 0xF0, GET = 0xA1, BAUD = 0xB0, SET = 0xB1, SESSION = 0xC1 };
 enum { R_VIN = 0xC0, R_VSET, R_ISET, R_MEAS, R_TEMP, R_PRESET, R_OVP = 0xD1, R_LVP = 0xD5, R_BRIGHT, R_VOLUME, R_METER, R_AH, R_WH, R_OUTPUT,
-       R_FAULT, R_MODE, R_MODEL, R_HW, R_FW, R_VMAX = 0xE2, R_IMAX, R_OWN = 0xE8, R_CELL, R_PROG, R_RUN, R_UPDATE, R_ALL = 0xFF };
+       R_FAULT, R_MODE, R_MODEL, R_HW, R_FW, R_VMAX = 0xE2, R_IMAX, R_OWN = 0xE8, R_CELL, R_PROG, R_RUN, R_UPDATE, R_CHARGE, R_ALL = 0xFF };
 #define DUMP 139
 #define PAYLOAD_MAX 16                      /* the longest request of the factory protocol is 4 bytes of data */
-#define START_DENIED 6                      /* after the values of program_start_t: PC may turn output on is off */
+#define START_DENIED 6                      /* after the values of program_start_t and charge_start_t: PC may turn output on is off */
+#define START_BAD 7                         /* a charge with values out of range */
 #define I_MAX 5.1f
 
 static uint8_t *f32(uint8_t *p, float v) { if (isnan(v)) v = 0.0f; memcpy(p, &v, 4); return p + 4; }
@@ -54,6 +55,17 @@ static void run_state(const device_t *d, uint8_t start, uint8_t b[RUN_LEN])
     memcpy(b + 4, round, 4); memcpy(b + 8, &left, 4);
     b[12] = hw_output_is_on() ? 0 : d->why; b[13] = start;
 }
+/* state, result of the last start, constant voltage, seconds below the threshold; ms; mAh; target mV, mA; threshold mA; why the output is off; 0 */
+static void charge_state(const device_t *d, uint8_t start, uint8_t b[CHARGE_LEN])
+{
+    const charge_t *c = &d->charge;
+    const uint16_t set[3] = { (uint16_t)c->plan.sp.v_mv, (uint16_t)c->plan.sp.i_ma, (uint16_t)(c->plan.cut_a * 1000.0f + 0.5f) };
+    b[0] = c->state == CHG_RUN && !hw_output_is_on() ? CHG_OFF : c->state;
+    b[1] = start; b[2] = !d->cc; b[3] = (uint8_t)(c->low_ms / 1000u);
+    memcpy(b + 4, &c->ms, 4); f32(b + 8, (float)(c->ah * 1000.0));
+    memcpy(b + 12, set, 6);
+    b[18] = hw_output_is_on() ? 0 : hw_trip().fault ? (uint8_t)(WHY_FAULT + hw_trip().fault) : d->why; b[19] = 0;
+}
 static void own(const fnirsi_t *f, const device_t *d)
 {
     uint8_t b[4 + sizeof d->cell_lim + sizeof d->prog_set + RUN_LEN], *p = b;
@@ -86,6 +98,15 @@ static void own_set(const fnirsi_t *f, device_t *d, uint8_t reg, const uint8_t *
         if (p[0] != 1) (void)device_output(d, false);
         else r = d->policy.usb_on ? (uint8_t)device_program_start(d) : START_DENIED;
         run_state(d, r, b); frame(f, R_RUN, b, RUN_LEN, true);
+    } else if (reg == R_CHARGE && (n == 12 || n == 1)) {            /* start: mV, mA, threshold mA, minutes, u32 mAh; 0: stop */
+        uint8_t b[CHARGE_LEN], r = 0;
+        if (n == 1) { if (!p[0] && device_charging(d)) (void)device_output(d, false); }
+        else {
+            uint16_t s[4]; uint32_t mah; charge_plan_t plan;
+            memcpy(s, p, 8); memcpy(&mah, p + 8, 4);
+            r = !d->policy.usb_on ? START_DENIED : !charge_plan_custom(s[0], s[1], s[2], s[3], mah, &plan) ? START_BAD : (uint8_t)device_charge_start(d, &plan);
+        }
+        charge_state(d, r, b); frame(f, R_CHARGE, b, CHARGE_LEN, true);
     } else if (reg == R_UPDATE && n == 4 && !memcmp(p, "UPD1", 4)) {        /* the firmware stops and the updater starts: core/update.h */
         if (!hw_updater_known()) fnirsi_update_reply(f, UPDATER_NONE);
         else if (device_active(d) || caljob_active(&d->job)) fnirsi_update_reply(f, UPDATER_BUSY);
@@ -95,7 +116,7 @@ static void own_set(const fnirsi_t *f, device_t *d, uint8_t reg, const uint8_t *
 
 static void get(const fnirsi_t *f, const device_t *d, uint8_t reg)
 {
-    uint8_t b[12];
+    uint8_t b[CHARGE_LEN];
     if (reg >= R_PRESET && reg < R_OVP) { int k = reg - R_PRESET; one(f, reg, k & 1 ? setpoint_amps(d->presets[k / 2]) : setpoint_volts(d->presets[k / 2]), true); return; }
     if (reg >= R_OVP && reg <= R_LVP) { one(f, reg, limit_get((limit_item_t)(reg - R_OVP), &d->limits), true); return; }
     switch (reg) {
@@ -118,6 +139,7 @@ static void get(const fnirsi_t *f, const device_t *d, uint8_t reg)
     case R_VMAX: one(f, reg, v_max(d), true); break;
     case R_IMAX: one(f, reg, I_MAX, true); break;
     case R_OWN: own(f, d); break;
+    case R_CHARGE: charge_state(d, 0, b); frame(f, reg, b, CHARGE_LEN, true); break;
     case R_ALL: dump(f, d); break;
     default: break;
     }
@@ -212,6 +234,9 @@ void fnirsi_poll(fnirsi_t *f, const device_t *d, bool port, uint32_t now)
         uint8_t r[RUN_LEN]; run_state(d, 0, r);
         const bool news = memcmp(r, f->run, 8) || r[12] != f->run[12];
         if (news || (due && d->prog.run)) { memcpy(f->run, r, RUN_LEN); frame(f, R_RUN, r, RUN_LEN, news); }
+        uint8_t c[CHARGE_LEN]; charge_state(d, 0, c);
+        const bool turn = c[0] != f->charge[0];
+        if (turn || (due && c[0] == CHG_RUN)) { f->charge[0] = c[0]; frame(f, R_CHARGE, c, CHARGE_LEN, turn); }
     }
     if (!due) return;
     f->tick = now;

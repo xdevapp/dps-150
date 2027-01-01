@@ -125,11 +125,11 @@ final class KitTests: XCTestCase {
     // ---- Engine ----------------------------------------------------------------
 
     /// An engine on the emulator with its own UserDefaults (limits and protBackup are stored there).
-    private func makeEngine(speedup: Double = 60) -> (Engine, FakeDPS150, UserDefaults) {
+    private func makeEngine(speedup: Double = 60, fw: String = "0.8.0") -> (Engine, FakeDPS150, UserDefaults) {
         let suite = "dps150.tests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
-        let fake = FakeDPS150(speedup: speedup)
+        let fake = FakeDPS150(speedup: speedup, fw: fw)
         let e = Engine(defaults: defaults)
         e.connect(emulator: fake)
         return (e, fake, defaults)
@@ -199,7 +199,7 @@ final class KitTests: XCTestCase {
     }
 
     func testEngineChargeBusyAndEstop() throws {
-        let (e, fake, defaults) = makeEngine(speedup: 1500)
+        let (e, fake, defaults) = makeEngine(speedup: 1500, fw: "V1.3")
         var finished: [(String, Bool)] = []
         let lock = NSLock()
         e.subscribe(on: .global()) { if case .chargeFinished(let m, let ok, _) = $0 { lock.withLock { finished.append((m, ok)) } } }
@@ -235,7 +235,7 @@ final class KitTests: XCTestCase {
 
     /// OVP follows a voltage set by hand upwards, never downwards, and stays put during a charge.
     func testOvpFollowsManualVoltage() throws {
-        let (e, fake, _) = makeEngine(speedup: 1)
+        let (e, fake, _) = makeEngine(speedup: 1, fw: "V1.3")
         waitUntil(2, "dump") { e.snapshot.ovp != nil }
         try e.setProtection(Reg.ovp, 4.5)   // left over from a charge
         waitUntil(2, "low OVP") { e.snapshot.ovp == 4.5 }
@@ -300,8 +300,10 @@ final class KitTests: XCTestCase {
     }
 
     func testFirmwareFunctionsOnTheEmulator() throws {
-        let (e, _, _) = makeEngine()
-        try exerciseFirmwareFunctions(e)
+        for fw in ["0.6.0", "0.8.0"] {
+            let (e, _, _) = makeEngine(fw: fw)
+            try exerciseFirmwareFunctions(e)
+        }
     }
 
     /// The same against the real firmware code run on this computer:
@@ -315,6 +317,117 @@ final class KitTests: XCTestCase {
         let e = Engine(defaults: defaults)
         try e.connect(port: port)
         try exerciseFirmwareFunctions(e)
+    }
+
+    // ---- the charge run by the device ------------------------------------------
+
+    private func chargeLog(_ e: Engine) -> () -> [String] {
+        let lock = NSLock()
+        var log: [String] = []
+        e.subscribe(on: .global()) { ev in
+            lock.withLock {
+                switch ev {
+                case .chargeFinished(let msg, let ok, let byUser): log.append("\(ok) \(byUser) \(msg)")
+                case .lost(_, let wasCharging): log.append("lost \(wasCharging)")
+                default: break
+                }
+            }
+        }
+        return { lock.withLock { log } }
+    }
+
+    func testDeviceRunsTheCharge() throws {
+        let (e, fake, _) = makeEngine(speedup: 1500)
+        let log = chargeLog(e)
+        waitUntil(4, "the function is found") { e.snapshot.charge != nil && e.snapshot.ovp != nil }
+        XCTAssertEqual(e.chargeGuards(v: 4.2, i: 0.4), [])
+        var p = ChargeParams(v: 4.2, i: 0.4, cutoff: 0.08, maxMin: 240)
+        e.limits = Limits(vmax: 4)
+        XCTAssertThrowsError(try e.startCharge(p, guards: false)) { XCTAssertEqual($0 as? EngineError, .limit) }
+        e.limits = Limits()
+        p.maxMah = 1e300   // from the network
+        XCTAssertThrowsError(try e.startCharge(p, guards: false)) { XCTAssertEqual($0 as? EngineError, .limit) }
+        p.maxMah = nil
+
+        try e.startCharge(p, guards: false)
+        XCTAssertTrue(e.isCharging)
+        XCTAssertFalse(e.chargeNeedsApp)
+        XCTAssertThrowsError(try e.set(v: 5)) { XCTAssertEqual($0 as? EngineError, .busy) }
+        XCTAssertThrowsError(try e.startCharge(p, guards: false)) { XCTAssertEqual($0 as? EngineError, .busy) }
+        waitUntil(3, "charging") { e.snapshot.charge?.running == true && fake.outputOn }
+        XCTAssertEqual(fake.protection(Reg.ovp), 31)
+        waitUntil(40, "finished") { log().count == 1 }
+        XCTAssertTrue(log()[0].hasPrefix("true false Заряжено"), log()[0])
+        XCTAssertFalse(fake.outputOn)
+        XCTAssertFalse(e.isCharging)
+
+        // stop by capacity; the cell is nearly full, so below its voltage the device refuses
+        p.v = 3.5
+        try e.startCharge(p, guards: false)
+        waitUntil(3, "refused") { log().count == 2 }
+        XCTAssertTrue(log()[1].hasPrefix("false true Заряд не начат"), log()[1])
+        XCTAssertFalse(e.isCharging)
+        e.disconnect()
+    }
+
+    /// Whatever becomes of the start, a stop right behind it leaves the output off.
+    func testStopRightAfterTheStart() throws {
+        for estop in [true, false] {
+            let (e, fake, _) = makeEngine(speedup: 1)
+            let log = chargeLog(e)
+            waitUntil(4, "the function is found") { e.snapshot.charge != nil && e.snapshot.ovp != nil }
+            try e.startCharge(ChargeParams(v: 4.2, i: 0.4, cutoff: 0.08, maxMin: 240), guards: false)
+            if estop { e.estop() } else { e.stopCharge() }
+            waitUntil(4, "stopped") { !e.isCharging }
+            Thread.sleep(forTimeInterval: 1)
+            XCTAssertFalse(fake.outputOn)
+            XCTAssertTrue(log().last?.hasPrefix("false true") == true, "\(log())")
+            e.disconnect()
+        }
+    }
+
+    /// Closing the app does not stop it.
+    func testDeviceChargeOutlivesTheConnection() throws {
+        let (e, fake, _) = makeEngine(speedup: 1)
+        let log = chargeLog(e)
+        waitUntil(4, "the function is found") { e.snapshot.charge != nil }
+        try e.startCharge(ChargeParams(v: 4.2, i: 0.4, cutoff: 0.08, maxMin: 240), guards: false)
+        waitUntil(3, "charging") { e.snapshot.charge?.running == true }
+        e.disconnect()
+        XCTAssertTrue(fake.outputOn)
+        XCTAssertEqual(log(), [])
+    }
+
+    /// The real firmware, see testFirmwareFunctionsOnTheSimulator. The load is a resistor of 15 Ω.
+    func testDeviceChargeOnTheSimulator() throws {
+        guard let port = ProcessInfo.processInfo.environment["DPS_SIM_CHARGE"] else { throw XCTSkip("DPS_SIM_CHARGE is not set") }
+        let e = Engine(defaults: UserDefaults(suiteName: "dps150.tests.charge")!)
+        let log = chargeLog(e)
+        try e.connect(port: port)
+        waitUntil(4, "the function is found") { e.snapshot.charge != nil && e.snapshot.setVoltage != nil }
+        var p = ChargeParams(v: 4.2, i: 1, cutoff: 0.05, maxMin: 240)
+        try e.startCharge(p, guards: false)
+        waitUntil(3, "charging") { e.snapshot.charge?.running == true && e.snapshot.outputOn }
+        XCTAssertEqual(e.snapshot.charge?.v, 4.2)
+        e.disconnect()                      // the app is closed
+        Thread.sleep(forTimeInterval: 2)
+        try e.connect(port: port)
+        waitUntil(4, "still charging") { e.snapshot.charge?.running == true && e.snapshot.charge!.elapsed > 2 && e.snapshot.outputOn }
+        XCTAssertTrue(e.isCharging)
+        XCTAssertThrowsError(try e.set(v: 12)) { XCTAssertEqual($0 as? EngineError, .busy) }
+        e.stopCharge()
+        waitUntil(3, "stopped") { log().count == 1 && !e.snapshot.outputOn }
+        XCTAssertTrue(log()[0].hasPrefix("false true"), log()[0])
+        p.cutoff = 0.5                      // the 0.28 A into the resistor are below it
+        try e.startCharge(p, guards: false)
+        waitUntil(16, "finished") { log().count == 2 }
+        XCTAssertTrue(log()[1].hasPrefix("true false Заряжено"), log()[1])
+        p.v = 29
+        try e.startCharge(p, guards: false)
+        waitUntil(3, "refused") { log().count == 3 }
+        XCTAssertTrue(log()[2].contains("входного напряжения"), log()[2])
+        XCTAssertFalse(e.snapshot.outputOn)
+        e.disconnect()
     }
 
     private func firmware(_ n: Int = 9000) -> [UInt8] {
@@ -360,7 +473,7 @@ final class KitTests: XCTestCase {
         let image = try XCTUnwrap(FirmwareImage(data))
         let e = Engine(defaults: UserDefaults(suiteName: "dps150.tests.update")!)
         try e.connect(port: port)
-        waitUntil(4, "connected") { e.snapshot.fwVersion == "0.7.0" && e.snapshot.setVoltage != nil }
+        waitUntil(4, "connected") { e.snapshot.fwVersion == "0.8.0" && e.snapshot.setVoltage != nil }
         try e.set(v: 5, i: 1)
         try e.setOutput(true)
         waitUntil(3, "output on") { e.snapshot.outputOn }
@@ -414,8 +527,10 @@ final class KitTests: XCTestCase {
             let x = e.snapshot.extras!
             return x.fuse == 500 && x.ramp == 1000 && x.cells[2] == [12.5, 1.25] && e.snapshot.setCurrent == 1
         }
-        XCTAssertThrowsError(try e.startCharge(ChargeParams(v: 4.2, i: 0.4, cutoff: 0.08, maxMin: 10), guards: false)) {
-            XCTAssertEqual($0 as? EngineError, .fuseOn)
+        if e.snapshot.charge == nil {   // the charge of the device is not ended by the fuse
+            XCTAssertThrowsError(try e.startCharge(ChargeParams(v: 4.2, i: 0.4, cutoff: 0.08, maxMin: 10), guards: false)) {
+                XCTAssertEqual($0 as? EngineError, .fuseOn)
+            }
         }
 
         // a preset brings its limits along
@@ -494,7 +609,7 @@ final class KitTests: XCTestCase {
     }
 
     func testEngineLinkLossAbortsCharge() throws {
-        let (e, fake, _) = makeEngine(speedup: 1)
+        let (e, fake, _) = makeEngine(speedup: 1, fw: "V1.3")
         let lost = expectation(description: "lost")
         var events: [String] = []
         e.subscribe {

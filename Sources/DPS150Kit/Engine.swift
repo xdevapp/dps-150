@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Engine: the single owner of the device (or of the emulator). Holds the device
-// state, runs the charge, watches the link and enforces the soft limits. No UI:
+// state, runs the charge (with our firmware 0.8.0 and later the device runs it), watches the link and enforces the soft limits. No UI:
 // the Mac window and the bridge server are both just subscribers.
 //
 // Everything runs on one private serial queue. Public methods are synchronous
@@ -110,6 +110,7 @@ public final class Engine {
     private var gen = 0          // filters out frames from a previous connection
     private var state = DeviceState()
     private var activity: NSObjectProtocol?
+    private var chargeAsked: Double?   // when the device was told to charge; nil once it has answered
     private var userStop = false   // the charge is being stopped on request, see stopCharge(_:)
 
     public init(defaults: UserDefaults = .standard) {
@@ -149,7 +150,10 @@ public final class Engine {
     /// what its pairing secret is made from. nil when nothing is connected, and for a device
     /// that reports none (the emulator, a port that is not USB).
     public var deviceSerial: String? { q.sync { serial } }
-    public var isCharging: Bool { q.sync { charger.active } }
+    public var isCharging: Bool { q.sync { charging } }
+    /// The charge is run from here and ends with the connection; one run by the device goes on without the app.
+    public var chargeNeedsApp: Bool { q.sync { charger.active } }
+    private var charging: Bool { charger.active || state.charge?.running == true || chargeAsked != nil }
     private var programRunning: Bool { state.run?.running == true }
 
     // ---- connection ----------------------------------------------------------
@@ -179,7 +183,7 @@ public final class Engine {
         }
     }
 
-    /// Stops the charge (output off) and closes the port.
+    /// Stops a charge run from here (output off) and closes the port.
     public func disconnect() { q.sync { close(byUser: true) } }
 
     private func callbacks() -> (frame: (Frame) -> Void, error: (String) -> Void) {
@@ -191,7 +195,7 @@ public final class Engine {
 
     private func close(byUser: Bool = false) {
         guard let dev else { return }
-        if byUser {
+        if byUser && charger.active {
             stopCharge(L("Отключение от прибора — заряд остановлен"))
         } else if charger.active {
             charger.stop(L("Отключение от прибора — заряд остановлен"), ok: false)
@@ -202,14 +206,16 @@ public final class Engine {
         fake?.close()
         fake = nil
         serial = nil
+        chargeAsked = nil
         state = DeviceState()
         emit(.closed)
     }
 
     private func lost(_ msg: String) {
         let wasCharging = charger.active
-        // the program is the device's own: a pulled cable does not stop it
-        let msg = programRunning ? msg + "\n" + L("Программа на приборе продолжает работать.") : msg
+        // the program is the device's own: a pulled cable does not stop it; the same with its charge
+        let msg = programRunning ? msg + "\n" + L("Программа на приборе продолжает работать.")
+            : charging && !wasCharging ? msg + "\n" + L("Заряд продолжается: его ведёт сам прибор.") : msg
         close()
         emit(.lost(msg, wasCharging: wasCharging))
     }
@@ -224,11 +230,12 @@ public final class Engine {
     }
 
     private func onFrame(_ f: Frame) {
-        let was = state.run
+        let was = state.run, wasCharge = state.charge
         guard let kind = apply(f, to: &state) else { return }
         emit(.frame(state, kind, reg: f.reg))
         if f.reg == Reg.firmwareVersion, state.mayHaveExtras { dev?.refresh(extras: true) }
         if f.reg == Reg.extras || f.reg == Reg.run, let now = state.run { onRun(was, now) }
+        if f.reg == Reg.charge, let now = state.charge { onCharge(wasCharge, now) }
         charger.onUpdate(state, kind)
         if kind == .dump { restoreProtections() }
     }
@@ -252,6 +259,55 @@ public final class Engine {
             }
         } else if let was, was.why != now.why, now.why == ProgramRun.Why.fuse {
             emit(.fuse)
+        }
+    }
+
+    private func onCharge(_ was: ChargeRun?, _ now: ChargeRun) {
+        let amount = fmtDur(now.elapsed)
+        if now.running {
+            chargeAsked = nil
+            if now.low > 0 {
+                return emit(.chargeStatus(L("CV, ток %.0f мА < порога — стоп через %.0f с", (state.outCurrent ?? 0) * 1000, Double(max(0, 10 - now.low)))))
+            }
+            return emit(.chargeStatus(L("%@ · %@ · %.0f мА·ч", now.cv ? L("CV (ток падает)") : L("CC (постоянный ток)"), amount, now.mah)))
+        }
+        if now.refusal != 0 {
+            chargeAsked = nil
+            return emit(.chargeFinished(L("Заряд не начат: %@", Self.chargeRefusal(now.refusal)), ok: false, byUser: true))
+        }
+        // an answer to a request sent before the start may still come after it
+        guard was?.running == true || chargeAsked.map({ monotonic() - $0 > 3 }) == true else { return }
+        let cancelled = was?.running != true && chargeAsked! < 0
+        chargeAsked = nil
+        if cancelled { return emit(.chargeFinished(L("Остановлено пользователем"), ok: false, byUser: true)) }
+        switch now.state {
+        case .done: emit(.chargeFinished(L("Заряжено: %.0f мА·ч за %@", now.mah, amount), ok: true, byUser: false))
+        case .doneByCapacity: emit(.chargeFinished(L("Заряжено: %.0f мА·ч за %@ (стоп по ёмкости)", now.mah, amount), ok: true, byUser: false))
+        case .overvoltage: emit(.chargeFinished(L("Напряжение выше цели — аварийный стоп"), ok: false, byUser: false))
+        case .timeout: emit(.chargeFinished(L("Таймаут %@, заряд остановлен", amount), ok: false, byUser: false))
+        case .noCurrent: emit(.chargeFinished(L("Ток не пошёл: банка не подключена или уже заряжена"), ok: false, byUser: false))
+        case .noInput: emit(.chargeFinished(L("Входного напряжения не хватает, заряд остановлен"), ok: false, byUser: false))
+        case .idle, .off, .running:
+            let w = ProgramRun.Why.self
+            switch now.why {
+            case w.key: emit(.chargeFinished(L("Заряд остановлен кнопкой прибора"), ok: false, byUser: true))
+            case w.pc: emit(.chargeFinished(L("Остановлено пользователем"), ok: false, byUser: true))
+            case w.protection...: emit(.chargeFinished(L("Сработала защита %@, заряд остановлен", protectionStates[min(Int(now.why - w.protection), protectionStates.count - 1)]), ok: false, byUser: false))
+            default: emit(.chargeFinished(L("Прибор выключил выход, заряд прерван"), ok: false, byUser: false))
+            }
+        }
+    }
+
+    /// charge_start_t of the firmware, and 6, 7 of its protocol.
+    private static func chargeRefusal(_ code: UInt8) -> String {
+        switch code {
+        case 1: L("сначала выключите выход")
+        case 2: L("у прибора нет калибровки")
+        case 3: L("входного напряжения не хватает")
+        case 4: L("напряжение на аккумуляторе выше конечного: проверьте тип")
+        case 6: L("в меню прибора запрещено включать выход с компьютера")
+        case 7: L("прибор не принимает такие значения")
+        default: L("выход не включился")
         }
     }
 
@@ -330,7 +386,7 @@ public final class Engine {
 
     private func manual() throws -> Device {
         let dev = try device()
-        guard !charger.active, !programRunning else { throw EngineError.busy }
+        guard !charging, !programRunning else { throw EngineError.busy }
         return dev
     }
 
@@ -350,7 +406,7 @@ public final class Engine {
     public func setOutput(_ on: Bool) throws {
         try q.sync {
             let dev = try device()
-            if charger.active {
+            if charging {
                 guard !on else { throw EngineError.busy }
                 return stopCharge(L("Выход выключен вручную — заряд прерван"))
             }
@@ -484,7 +540,8 @@ public final class Engine {
     /// OVP/OCP to write before a charge. Too high — no safeguard; too low (left over from a
     /// previous charge) — it trips at once. In CC the device itself holds the current,
     /// the 0.2 A margin covers measurement noise.
-    public func chargeGuards(v: Double, i: Double) -> [ChargeGuard] { q.sync { guards(v, i) } }
+    /// None when the device runs the charge: it sets its own for that time.
+    public func chargeGuards(v: Double, i: Double) -> [ChargeGuard] { q.sync { state.charge == nil ? guards(v, i) : [] } }
 
     private func guards(_ v: Double, _ i: Double) -> [ChargeGuard] {
         var g: [ChargeGuard] = []
@@ -507,7 +564,7 @@ public final class Engine {
     /// Puts the pre-charge protections back. Waits for a dump with the output off: after a
     /// crash or a lost link the device may still be charging, and then the guards must stay.
     private func restoreProtections() {
-        guard let dev, !charger.active, !programRunning, !state.outputOn else { return }
+        guard let dev, !charging, !programRunning, !state.outputOn else { return }
         let b = protBackup
         guard !b.isEmpty else { return }
         protBackup = [:]
@@ -520,8 +577,13 @@ public final class Engine {
         try q.sync {
             let dev = try manual()
             if let prot = state.protection, !prot.isEmpty { throw EngineError.protection(prot) }
-            if let fuse = state.extras?.fuse, fuse > 0 { throw EngineError.fuseOn }
             try check(v: p.v, i: p.i)
+            if state.charge != nil {   // the device charges and stops by itself, with or without us
+                guard let b = chargePayload(p) else { throw EngineError.limit }
+                chargeAsked = monotonic()
+                return dev.setExtras([(Reg.charge, b)])
+            }
+            if let fuse = state.extras?.fuse, fuse > 0 { throw EngineError.fuseOn }
             if writeGuards {
                 var backup = protBackup
                 for g in guards(p.v, p.i) {
@@ -546,6 +608,11 @@ public final class Engine {
 
     /// A stop somebody asked for: reported with byUser, so that clients do not raise an alarm.
     private func stopCharge(_ msg: String) {
+        if !charger.active, charging, let dev {
+            if chargeAsked != nil { chargeAsked = -1e9 }   // the start may have been dropped: the next answer settles it
+            dev.setOutput(false)
+            return dev.refresh(extras: true)
+        }
         guard charger.active else { return }
         userStop = true
         charger.stop(msg, ok: false)

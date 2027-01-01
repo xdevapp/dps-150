@@ -182,7 +182,9 @@ import XCTest
         XCTAssertEqual(ack.err, "unknown_op")
     }
 
+    /// The factory firmware: the bridge runs the charge.
     func testChargeProgram() async throws {
+        engine?.connect(emulator: FakeDPS150(fw: "V1.3"))
         let c = try await client()
         var events: [String] = []
         c.onEvent = { events.append($0.code) }
@@ -202,6 +204,23 @@ import XCTest
         try await until(3, "output off") { !c.state.output }
     }
 
+    /// Firmware 0.8.0: the device does, and there is nothing to ask about.
+    func testChargeRunByTheDevice() async throws {
+        let c = try await client()
+        try await until(4, "extras in state") { c.state.extras != nil }
+        try await Task.sleep(for: .milliseconds(300))
+        var events: [String] = []
+        c.onEvent = { events.append($0.code) }
+        var ack = await c.startCharge(Program(v: 4.2, i: 0.4, cutoff: 0.08, maxMin: 240))
+        XCTAssertTrue(ack.ok, ack.err ?? "")
+        try await until(3, "running") { c.program.kind == "charge" && c.program.state == "running" && c.state.output }
+        ack = await c.set(v: 5)
+        XCTAssertEqual(ack.err, "program_running")
+        ack = await c.stopProgram()
+        XCTAssertTrue(ack.ok)
+        try await until(3, "stopped") { c.program.state == "aborted" && events == ["charge_stopped"] && !c.state.output }
+    }
+
     func testStepsAndOutputBehaviour() async throws {
         let c = try await client()
         try await until(4, "extras in state") { c.state.extras != nil }
@@ -212,8 +231,6 @@ import XCTest
         ack = await c.presetLimits(1, ovp: 4, ocp: 1.2)
         XCTAssertTrue(ack.ok, ack.err ?? "")
         try await until(4, "written") { c.state.extras?.fuse == 1000 && c.state.extras?.ramp == 500 && c.state.extras?.cells[0] == [4, 1.2] }
-        ack = await c.startCharge(Program(v: 4.2, i: 0.4, cutoff: 0.08, maxMin: 240, guards: false))
-        XCTAssertEqual(ack.err, "fuse_on")
         ack = await c.device(fuse: 0, ramp: 0)
         try await until(4, "fuse off") { c.state.extras?.fuse == 0 }
 
