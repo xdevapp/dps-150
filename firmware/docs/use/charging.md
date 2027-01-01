@@ -3,7 +3,7 @@
 For anyone who uses a DPS-150 or DPS-150P with this firmware. The device charges one Li-ion or LiFePO4 cell, 1 to 12 NiMH
 cells in series, or a 6 V or 12 V lead battery.
 
-> **Not yet tried on a real battery.** Stay near the battery for the whole charge. The device cannot measure the
+> **Tried on one nearly full Li-ion cell only.** LiFePO4, NiMH and lead-acid have not been tried on a real battery. Stay near the battery for the whole charge. The device cannot measure the
 > temperature of the battery and has no protection against reversed polarity in this mode.
 
 <table>

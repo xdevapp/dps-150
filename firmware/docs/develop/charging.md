@@ -15,4 +15,4 @@ For developers. The logic is in `app/core/charge.c` (what to set, when to stop) 
 
 - The last choice on the screen is stored in a block of its own (`charge_set_t` in `config.h`).
 
-Checked only on a PC with a simple battery model, not with a real battery.
+Checked on a PC with a simple battery model, and on a device with one nearly full Li-ion cell.

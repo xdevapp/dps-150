@@ -74,13 +74,13 @@ cable, and Python 3.11 or newer for the Python parts. The commands on these page
    On your PC the line starts with the port from step 2:
 
    ```text
-   /dev/pts/4 DPS-150 513000000000000000000001 v0.5.0: set (3.56, 1.0), output NONE, {'volts': 0.0, 'amps': 0.0, 'vin': 20.0, 'temp': 25.0}
+   /dev/pts/4 DPS-150 513000000000000000000001 v0.8.0: set (3.56, 1.0), output NONE, {'volts': 0.0, 'amps': 0.0, 'vin': 20.0, 'temp': 25.0}
    ```
 
    | Part | Meaning |
    |---|---|
    | `/dev/pts/4` | the port |
-   | `DPS-150 513000000000000000000001 v0.5.0` | model, serial number, firmware version |
+   | `DPS-150 513000000000000000000001 v0.8.0` | model, serial number, firmware version |
    | `set (3.56, 1.0)` | voltage setpoint in V, current limit in A |
    | `output NONE` | `ON`, or why the output is off: the list is in [scpi.md](scpi.md#why-the-output-is-off) |
    | `volts`, `amps` | measured at the output |
@@ -112,7 +112,7 @@ cable, and Python 3.11 or newer for the Python parts. The commands on these page
    Output, here from the simulated DPS-150:
 
    ```text
-   dps150c,DPS-150,513000000000000000000001,0.5.0
+   dps150c,DPS-150,513000000000000000000001,0.8.0
    0.000,0.0000,20.00,25.0
    ```
 

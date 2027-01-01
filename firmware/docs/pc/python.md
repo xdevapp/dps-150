@@ -56,7 +56,7 @@ with DPS(PORT) as p:
 ```
 
 ```text
-DPS-150 0.5.0
+DPS-150 0.8.0
 (5.0, 0.1)
 143933515 5.0 0.05 A CV
 143933611 5.0 0.05 A CV
@@ -336,7 +336,7 @@ auto_off   {'seconds': 0.0, 'mah': 0.0, 'amps': 0.0}
 The same two scripts on the simulated DPS-150P with a 10 kΩ load show the finer current reading and the range:
 
 ```text
-DPS-150P 0.5.0
+DPS-150P 0.8.0
 (5.0, 0.1)
 144144472 5.0 0.0005 MA CV
 144144574 5.0 0.0005 MA CV

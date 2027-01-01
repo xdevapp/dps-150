@@ -11,7 +11,7 @@ the last flash sector during an install. On the DPS-150 that sector holds the fa
 
 | | DPS-150 | DPS-150P |
 |---|---|---|
-| File | **[Download DPS-150.bin](https://github.com/xdevapp/dps-150/releases/download/firmware-v0.5.0/DPS-150.bin)** | no 0.5.0 file yet, see [Firmware files](../release/README.md) |
+| File | **[Download DPS-150.bin](https://github.com/xdevapp/dps-150/releases/download/firmware-v0.8.0/DPS-150.bin)** | no 0.8.0 file yet, see [Firmware files](../release/README.md) |
 | Key that opens the bootloader | **Home** | **M** |
 | Name of the USB disk | `DPS-150` | `DPS-150P` |
 | Bootloader from the PC, without the key | `SYST:BOOT` | not there |
@@ -75,7 +75,7 @@ bootloader from the PC: `SYST:BOOT` answers with error -200.
 ## DPS-150
 
 **Needs:** a micro-USB data cable, a PC, the file
-[`DPS-150.bin`](https://github.com/xdevapp/dps-150/releases/download/firmware-v0.5.0/DPS-150.bin).
+[`DPS-150.bin`](https://github.com/xdevapp/dps-150/releases/download/firmware-v0.8.0/DPS-150.bin).
 
 > **Before you copy the file**
 >

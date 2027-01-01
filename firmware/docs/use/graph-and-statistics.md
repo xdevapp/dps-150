@@ -1,6 +1,6 @@
 # How do I see the graph, the counters and the statistics?
 
-For anyone who uses a DPS-150 or DPS-150P with this firmware (0.5.0). This page covers the graph of voltage and
+For anyone who uses a DPS-150 or DPS-150P with this firmware (0.8.0). This page covers the graph of voltage and
 current over the last 8 minutes, the counters of charge and energy, and the statistics screen with the battery life
 estimate.
 

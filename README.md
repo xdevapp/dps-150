@@ -37,7 +37,7 @@ SwiftUI, no third-party dependencies, macOS 14+. English and Russian UI
 limit, soft start, a program of voltage steps, on-off cycles, English and Russian screens, and keys that keep working
 while USB is connected. The app does not need it and works with the factory firmware.
 
-Version 0.5.0 is early: read [what is tested](firmware/docs/status.md#what-is-tested-in-050) and
+Version 0.8.0 is early: read [what is tested](firmware/docs/status.md#what-is-tested-in-080) and
 [the risks](firmware/docs/safety.md) first. It is installed from Windows or Linux, not from macOS. The file:
 [firmware/release](firmware/release/README.md).
 
@@ -82,7 +82,7 @@ can try everything, including a full charge.
   - macOS notification with sound when done; the Mac does not sleep while charging;
   - with our own firmware 0.8.0 or later the device runs the charge and its stops by itself: it goes on if the app is
     closed or the cable is pulled.
-- **Functions of our own firmware** (DPS-150 with [firmware](firmware/) 0.6.0 or later, not released yet): a program of up to 8 voltages
+- **Functions of our own firmware** (DPS-150 with [firmware](firmware/) 0.6.0 or later): a program of up to 8 voltages
   with their times, on-off cycles, a fuse at the current limit, soft start, and OVP/OCP of each preset. The device runs
   the program itself, so it goes on if the app is closed or the cable is pulled. From firmware 0.7.0 on, the app also
   [installs new versions](firmware/docs/install.md#update-from-the-mac-app) over the same cable.

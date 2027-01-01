@@ -1,6 +1,6 @@
 # What does the main screen show and what do the keys do?
 
-For anyone who uses a DPS-150 or DPS-150P with this firmware (0.5.0). This page explains every part of the main
+For anyone who uses a DPS-150 or DPS-150P with this firmware (0.8.0). This page explains every part of the main
 screen, every key, how to change the setpoints, how **RUN** works, the memory cells **M1**–**M6** and the key lock.
 
 Screens are drawn by the firmware's own code on a PC.

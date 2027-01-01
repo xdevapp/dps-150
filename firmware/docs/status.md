@@ -1,7 +1,7 @@
 # What does the firmware do on each model?
 
 For anyone who wants to know what they get before they install it. This page has the table of functions of firmware
-0.5.0 for the DPS-150 and the DPS-150P, a list of what is not there, and measured values with the conditions of each
+0.8.0 for the DPS-150 and the DPS-150P, a list of what is not there, and measured values with the conditions of each
 measurement.
 
 ## Functions
@@ -67,15 +67,17 @@ measurement.
   [recovery.md](recovery.md).
 - The debug commands `SYST:DEB:DITH`, `SYST:DEB:RAMP` and `SYST:DEB:SEQ`: they answer with error -200.
 
-## What is tested in 0.5.0
+## What is tested in 0.8.0
 
 | What | How |
 |---|---|
-| Install, start, reading back the flash, factory calibration unchanged | on one DPS-150, copied from Linux |
+| Install, start, reading back the flash, factory calibration unchanged | on one DPS-150: 0.5.0 to 0.7.0 copied from Linux. 0.8.0 was installed from the Mac app over the cable, without reading back the flash |
 | All functions, both models, both languages | on a PC and with the image in an emulator |
 | The checks that compare the C code with opendps150 in Rust (`make test`) | not run for this version |
-| Accuracy of voltage and current in this version | **not measured with a multimeter yet** |
-| Charging a real battery | **not tried yet** |
+| Accuracy of voltage, no load | one DPS-150 with the factory calibration, before 0.8.0: 2 to 10 mV below the set value from 3.3 to 5 V, 0.25 to 0.3 % below from 12 to 22 V, by a handheld multimeter |
+| Accuracy of current | **not measured yet** |
+| Charging a Li-ion cell | one nearly full cell: started from the Mac app, went on with the app closed, ended by itself when the current fell, 397 mAh in 37 minutes |
+| Charging an empty Li-ion cell, LiFePO4, NiMH and lead-acid | **not tried on a real battery** |
 | Fuse, soft start, program and cycles with a real load | **not tried yet** |
 | Anything on a real DPS-150P | **not tried** |
 | Return to FNIRSI V1.3 | **not tried**, the file was only compared on a PC |

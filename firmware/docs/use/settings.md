@@ -1,6 +1,6 @@
 # What is in the menu, and what does each setting do?
 
-For anyone who uses a DPS-150 or DPS-150P with this firmware (0.5.0). This page goes through the menu: how to move
+For anyone who uses a DPS-150 or DPS-150P with this firmware (0.8.0). This page goes through the menu: how to move
 in it, every row of the **System** page, the **About** page and the **Board check** screen.
 
 Screens are drawn by the firmware's own code on a PC.
@@ -232,7 +232,7 @@ The page only shows values; the knob does nothing here.
 | Row | Meaning |
 |---|---|
 | **Model** | `DPS-150` or `DPS-150P`: the model this firmware file is built for |
-| **Firmware** | the version of this firmware, `0.5.0` |
+| **Firmware** | the version of this firmware, `0.8.0` |
 | **Serial** | 24 hexadecimal digits: the identity number of the microcontroller. `*IDN?` gives the same number to a PC |
 | **Calibration** | `Factory`: the factory calibration is in use. `User`: a calibration of your own is in use, in whole or in part. `None`: no valid calibration was found and the output is disabled |
 | **Input** | the input voltage, in 0.1 V steps |

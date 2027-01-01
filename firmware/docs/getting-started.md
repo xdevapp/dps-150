@@ -4,8 +4,8 @@ For anyone who has a FNIRSI DPS-150 or DPS-150P. Download one file and copy it o
 
 | Your device | Download |
 |---|---|
-| **DPS-150P** | no 0.5.0 file yet, see [Firmware files](../release/README.md) |
-| **DPS-150** | **[Download DPS-150.bin](https://github.com/xdevapp/dps-150/releases/download/firmware-v0.5.0/DPS-150.bin)** |
+| **DPS-150P** | no 0.8.0 file yet, see [Firmware files](../release/README.md) |
+| **DPS-150** | **[Download DPS-150.bin](https://github.com/xdevapp/dps-150/releases/download/firmware-v0.8.0/DPS-150.bin)** |
 
 An update is the same steps; your settings stay.
 

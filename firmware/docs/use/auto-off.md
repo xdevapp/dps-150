@@ -1,6 +1,6 @@
 # How do I make the output turn off by itself?
 
-For anyone who uses a DPS-150 or DPS-150P with this firmware (0.5.0). The output can turn itself off after a time,
+For anyone who uses a DPS-150 or DPS-150P with this firmware (0.8.0). The output can turn itself off after a time,
 after a charge has been delivered, or when the current falls under a value. A PC can also ask the device to turn the
 output off if the PC goes silent: the link watchdog.
 

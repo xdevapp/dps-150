@@ -1,6 +1,6 @@
 # DPS-150P: how do the µA, mA and A current ranges work?
 
-For anyone who uses a DPS-150P with this firmware (0.5.0). The DPS-150P measures current in three ranges and changes
+For anyone who uses a DPS-150P with this firmware (0.8.0). The DPS-150P measures current in three ranges and changes
 between them by itself. This page explains when it changes, how to keep it in the A range, and how to set the current
 zero.
 
