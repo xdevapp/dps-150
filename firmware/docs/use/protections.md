@@ -1,6 +1,6 @@
 # What turns the output off to protect the load, and how do I set it?
 
-For anyone who uses a DPS-150 or DPS-150P with this firmware (0.8.0). This page lists the five limits, shows how to
+For anyone who uses a DPS-150 or DPS-150P with this firmware (0.8.1). This page lists the five limits, shows how to
 change them, explains the fault screen and tells what else can turn the output off.
 
 Screens are drawn by the firmware's own code on a PC.

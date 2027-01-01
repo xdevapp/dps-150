@@ -1,6 +1,6 @@
 # How do I see the graph, the counters and the statistics?
 
-For anyone who uses a DPS-150 or DPS-150P with this firmware (0.8.0). This page covers the graph of voltage and
+For anyone who uses a DPS-150 or DPS-150P with this firmware (0.8.1). This page covers the graph of voltage and
 current over the last 8 minutes, the counters of charge and energy, and the statistics screen with the battery life
 estimate.
 
@@ -129,8 +129,6 @@ They are on the main screen.
 - They count only while the output is on. Turning the output off and on again goes on from the last value.
 - They are the same on both models.
 - They are not stored: after power-up they start from zero.
-- While the key labels or a note are in the bottom row, **Q** and **E** are hidden. They come back when the labels or
-  the note go away.
 
 <table>
 <tr>
@@ -138,7 +136,7 @@ They are on the main screen.
 alt="Main screen with the output on: 12.00 V, 0.632 A, 7.58 W, Time 00:12:11, Q 119.1 mAh, E 1.388 Wh"></td>
 </tr>
 <tr>
-<td><b>Q</b> and <b>E</b> in the bottom row, <b>Time</b> above them on the right.</td>
+<td><b>Q</b> and <b>E</b> in the row above the key labels, <b>Time</b> above them on the right.</td>
 </tr>
 </table>
 

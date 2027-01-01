@@ -11,7 +11,7 @@
 #include "scpi.h"
 #include "range.h"
 
-#define FW_VERSION "0.8.0"
+#define FW_VERSION "0.8.1"
 #define BRIGHTNESS_MAX 14
 
 typedef struct { uint8_t fault; bool temp_ok; float v, i, vin, temp, limit; } trip_t;  /* fault_t, the values measured at that moment and the limit in force */

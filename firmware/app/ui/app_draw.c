@@ -86,7 +86,7 @@ static void fault_field(fn_ctx *c, const app_t *a, look_t l)
     limit_item_t it = (limit_item_t)(fault_limit(t->fault));
     out_init(&o, title, sizeof title);
     out_str(&o, t->fault == FAULT_HANG ? T("Fault") : lim_name[it]); out_str(&o, T(": output off"));
-    fn_text(c, fn_un(c), 12, 12, title, l.fg, l.bg, FN_LEFT);
+    fn_text(c, fn_un(c), 12, 8, title, l.fg, l.bg, FN_LEFT);
     out_init(&o, why, sizeof why);
     if (t->fault == FAULT_HANG) out_str(&o, T("Measurement stopped"));
     else if (HAS_FAST_OCP && t->fault == FAULT_FAST_OCP) out_str(&o, T("Fast current protection tripped"));
@@ -96,13 +96,13 @@ static void fault_field(fn_ctx *c, const app_t *a, look_t l)
         const float was[LIM_COUNT] = { t->v, t->i, t->v * t->i, t->temp, t->vin };
         const int frac = it == LIM_OTP ? 1 : limit_format[it].frac_digits;
         fn_fmt_fixed(&n, (int32_t)(was[it] * (frac == 1 ? 10.0f : frac == 2 ? 100.0f : 1000.0f) + 0.5f), limit_format[it].int_digits, frac, 1); n.unit = lim_unit[it];
-        fn_big(c, &fn_font_num55, 308, 52, &n, lim_unit[it], l.fg, l.fg, l.bg, 0);
+        fn_big(c, &fn_font_num55, 308, 36, &n, lim_unit[it], l.fg, l.fg, l.bg, 0);
         if (t->fault == FAULT_LVP) out_str(&o, T("Input "));
         out_float(&o, was[it], frac); out_ch(&o, ' '); out_str(&o, lim_unit[it]);
         out_str(&o, it == LIM_LVP ? T(" is under the ") : T(" is over the "));
         out_float(&o, t->limit, limit_format[it].frac_digits); out_ch(&o, ' '); out_str(&o, lim_unit[it]); out_str(&o, T(" limit"));
     }
-    fn_fit(c, fn_tx(c), fn_lb(c), 12, 124, 32, why, l.fg, l.bg, 296, FN_LEFT);
+    fn_fit(c, fn_tx(c), fn_lb(c), 12, 98, 32, why, l.fg, l.bg, 296, FN_LEFT);
 }
 
 #if HAS_RANGES
@@ -134,25 +134,25 @@ static void cell(fn_ctx *c, int x, int y, int w, int h, const char *label, const
     nf.ucol = on ? FN_TEXT2 : FN_TEXT_OFF;
     fn_num(c, &nf, x + w - 8, fn_ty(f, y, h), n);
 }
-#define FIELD_H 164                                     /* reading field; under it the row of setpoints and the row of counters or key hints */
-#define ROW1 168
+#define FIELD_H 134                                     /* reading field; under it the row of setpoints, the row of counters and the key hints */
+#define ROW1 138
 #define ROW1_H 28
+#define ROW2 170
+#define ROW2_H 26
 #define XH 162
 
 static void big_readings(fn_ctx *c, const app_t *a, look_t l)
 {
     fn_numval n;
-    reading(&n, a, 0, 2, 2, "V"); fn_big(c, &fn_font_num55, 308, 16, &n, HAS_RANGES ? "mA" : "A", l.dim, l.dim, l.bg, 0);
+    reading(&n, a, 0, 2, 2, "V"); fn_big(c, &fn_font_num55, 308, 8, &n, HAS_RANGES ? "mA" : "A", l.dim, l.dim, l.bg, 0);
 #if HAS_RANGES
     const view_t *w = &i_views[a->i_view];
     reading(&n, a, 1, w->ints, w->frac, w->unit);
 #else
     reading(&n, a, 1, 1, 3, "A");
 #endif
-    fn_big(c, &fn_font_num55, 308, 94, &n, HAS_RANGES ? "mA" : "A", l.dim, l.dim, l.bg, 0);
+    fn_big(c, &fn_font_num55, 308, 71, &n, HAS_RANGES ? "mA" : "A", l.dim, l.dim, l.bg, 0);
 }
-
-static bool keys_shown(const app_t *a) { return a->fault || a->screen == SCR_ASK || a->hints || a->edit || a->locked || a->note; }
 
 static void charge_field(fn_ctx *c, const app_t *a, look_t l)
 {
@@ -166,25 +166,25 @@ static void charge_field(fn_ctx *c, const app_t *a, look_t l)
     fn_numval n, in;
     char t[10];
     counter(&in, g->ah, "mAh", "Ah");
-    fn_text(c, fn_un(c), 12, 12, T(word[g->state]), l.fg, l.bg, FN_LEFT);
+    fn_text(c, fn_un(c), 12, 8, T(word[g->state]), l.fg, l.bg, FN_LEFT);
     if (g->state == CHG_RUN) {
         big_readings(c, a, l);
-        fn_text(c, fn_un(c), 12, 46, a->d->cc ? "CC" : "CV", l.fg, l.bg, FN_LEFT);
-        fn_text(c, fn_tx(c), 12, 80, kind, l.fg, l.bg, FN_LEFT);
-        hms(t, g->ms / 1000u); fn_text(c, fn_tx(c), 12, 138, t, l.fg, l.bg, FN_LEFT);
+        fn_text(c, fn_un(c), 12, 36, a->d->cc ? "CC" : "CV", l.fg, l.bg, FN_LEFT);
+        fn_text(c, fn_tx(c), 12, 68, kind, l.fg, l.bg, FN_LEFT);
+        hms(t, g->ms / 1000u); fn_text(c, fn_tx(c), 12, 108, t, l.fg, l.bg, FN_LEFT);
     } else {
-        fn_big(c, &fn_font_num55, 308, 32, &in, "mAh", l.fg, l.fg, l.bg, 0);
-        fn_text(c, fn_un(c), 12, 100, T("Disconnect the battery"), l.fg, l.bg, FN_LEFT);
-        fn_label(c, fn_tx(c), 12, 130, 24, T(why[g->state]), l.fg, l.bg, FN_LEFT, 0);
-        hms(t, g->ms / 1000u); fn_text(c, fn_tx(c), 308, 12, t, l.fg, l.bg, FN_RIGHT);
-        fn_text(c, fn_tx(c), 224, 12, kind, l.fg, l.bg, FN_RIGHT);
+        fn_big(c, &fn_font_num46, 308, 32, &in, "mAh", l.fg, l.fg, l.bg, 0);
+        fn_text(c, fn_un(c), 12, 83, T("Disconnect the battery"), l.fg, l.bg, FN_LEFT);
+        fn_label(c, fn_tx(c), 12, 110, 24, T(why[g->state]), l.fg, l.bg, FN_LEFT, 0);
+        hms(t, g->ms / 1000u); fn_text(c, fn_tx(c), 308, 8, t, l.fg, l.bg, FN_RIGHT);
+        fn_text(c, fn_tx(c), 224, 8, kind, l.fg, l.bg, FN_RIGHT);
     }
     number(&n, p->sp.v_mv / 10u, 2, 2, "V"); cell(c, 0, ROW1, 158, ROW1_H, T("Charge to"), &n, 0, true);
     if (p->max_ah > 0.0f) counter(&n, (double)p->max_ah, "mAh", "Ah"); else number(&n, (uint32_t)(p->cut_a * 1000.0f + 0.5f), 1, 3, "A");
     cell(c, XH, ROW1, 158, ROW1_H, T("Stop at"), &n, 0, true);
-    if (keys_shown(a)) { keys(c, a); return; }
-    cell(c, 0, FN_ROW_KEY_Y, 158, FN_ROW_KEY_H, T("In"), &in, 0, true);
-    hms(t, p->max_ms / 1000u); t[5] = 0; cell(c, XH, FN_ROW_KEY_Y, 158, FN_ROW_KEY_H, T("Time limit"), 0, t, true);
+    cell(c, 0, ROW2, 158, ROW2_H, T("In"), &in, 0, true);
+    hms(t, p->max_ms / 1000u); t[5] = 0; cell(c, XH, ROW2, 158, ROW2_H, T("Time limit"), 0, t, true);
+    keys(c, a);
 }
 
 static void main_screen(fn_ctx *c, const app_t *a)
@@ -200,8 +200,8 @@ static void main_screen(fn_ctx *c, const app_t *a)
         const prog_t *p = &d->prog;
         const fn_role word = d->on || p->run ? l.fg : FN_TEXT2;
         big_readings(c, a, l);
-        fn_text(c, fn_un(c), 12, 12, p->run ? p->live ? T("ON") : T("PAUSE") : d->on ? T("ON") : T("OFF"), word, l.bg, FN_LEFT);
-        if (p->run ? d->on && p->live : d->on || a->vin_low) fn_text(c, fn_un(c), 12, 46, d->on && d->cc ? "CC" : a->vin_low && !p->run ? T("Vin low") : "CV", d->on ? l.fg : FN_WARN, l.bg, FN_LEFT);
+        fn_text(c, fn_un(c), 12, 8, p->run ? p->live ? T("ON") : T("PAUSE") : d->on ? T("ON") : T("OFF"), word, l.bg, FN_LEFT);
+        if (p->run ? d->on && p->live : d->on || a->vin_low) fn_text(c, fn_un(c), 12, 36, d->on && d->cc ? "CC" : a->vin_low && !p->run ? T("Vin low") : "CV", d->on ? l.fg : FN_WARN, l.bg, FN_LEFT);
         for (int k = 0; k < 2 && d->has_limits; k++) {
             const limit_item_t it = k ? LIM_OCP : LIM_OVP;
             out_t o;
@@ -210,17 +210,17 @@ static void main_screen(fn_ctx *c, const app_t *a)
                 const uint32_t at = k ? p->round + 1u : p->at + 1u, of = k ? p->rounds : p->n;
                 out_str(&o, k ? T("Run ") : T("Step ")); out_u32(&o, at);
                 if (of) { out_ch(&o, '/'); out_u32(&o, of); }
-                fn_text(c, fn_lb(c), 12, 84 + 22 * k, t, word, l.bg, FN_LEFT);
+                fn_text(c, fn_lb(c), 12, 64 + 20 * k, t, word, l.bg, FN_LEFT);
                 continue;
             }
             out_str(&o, lim_name[it]); out_ch(&o, ' '); out_float(&o, limit_get(it, &d->limits), 2); out_ch(&o, ' '); out_str(&o, lim_unit[it]);
-            fn_text(c, fn_lb(c), 12, 84 + 22 * k, t, word, l.bg, FN_LEFT);
+            fn_text(c, fn_lb(c), 12, 64 + 20 * k, t, word, l.bg, FN_LEFT);
         }
         const bool left = p->run || (d->on && d->off_limit.ms);             /* a timer is set: what is left of it instead of the time that has passed */
         if (left) t[0] = '-';
         const uint32_t rest = p->due - d->now;
         hms(t + left, p->run ? ((int32_t)rest > 0 ? rest + 999u : 0u) / 1000u : left ? (d->off_limit.ms - (d->off_ms < d->off_limit.ms ? d->off_ms : d->off_limit.ms) + 999u) / 1000u : d->on_ms / 1000u);
-        fn_text(c, fn_tx(c), 12, 138, t, word, l.bg, FN_LEFT);
+        fn_text(c, fn_tx(c), 12, 108, t, word, l.bg, FN_LEFT);
     }
     for (int k = 0; k < 2; k++) {
         const bool focus = !a->fault && k == (a->edit ? a->field : FIELD_VOLTAGE);
@@ -229,16 +229,16 @@ static void main_screen(fn_ctx *c, const app_t *a)
         if (a->edit && focus) in_work(&n, a->digit);
         fn_settile(c, k ? XH : 0, ROW1, 158, ROW1_H, k ? T("I set") : T("V set"), &n, a->edit && focus ? FN_ST_EDIT : FN_ST_NORMAL);
     }
-    if (keys_shown(a)) { keys(c, a); return; }
 #if HAS_RANGES
     const view_t *w = &p_views[a->p_view];
     reading(&n, a, 2, w->ints, w->frac, w->unit);
 #else
     reading(&n, a, 2, 3, 2, "W");
 #endif
-    cell(c, 0, FN_ROW_KEY_Y, 104, FN_ROW_KEY_H, 0, &n, 0, d->on);
-    counter(&n, d->ah, "mAh", "Ah"); cell(c, 108, FN_ROW_KEY_Y, 104, FN_ROW_KEY_H, 0, &n, 0, d->on);
-    counter(&n, d->wh, "mWh", "Wh"); cell(c, 216, FN_ROW_KEY_Y, 104, FN_ROW_KEY_H, 0, &n, 0, d->on);
+    cell(c, 0, ROW2, 104, ROW2_H, 0, &n, 0, d->on);
+    counter(&n, d->ah, "mAh", "Ah"); cell(c, 108, ROW2, 104, ROW2_H, 0, &n, 0, d->on);
+    counter(&n, d->wh, "mWh", "Wh"); cell(c, 216, ROW2, 104, ROW2_H, 0, &n, 0, d->on);
+    keys(c, a);
 }
 
 /* Charging: what to charge -> what will be set. The knob chooses the row, < and > change it */

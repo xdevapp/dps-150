@@ -5,12 +5,12 @@ the source tree.
 
 | Your device | File |
 |---|---|
-| **DPS-150** | **[Download DPS-150.bin](https://github.com/xdevapp/dps-150/releases/download/firmware-v0.8.0/DPS-150.bin)**, version 0.8.0 |
-| **DPS-150P** | none here: version 0.8.0 has not been run on a DPS-150P. Its sources build with `make fw150p` ([build.md](../docs/develop/build.md)). The base project publishes [its own 0.4.2 image](https://github.com/mykobzar/dps-150p-open/tree/main/release) |
+| **DPS-150** | **[Download DPS-150.bin](https://github.com/xdevapp/dps-150/releases/download/firmware-v0.8.1/DPS-150.bin)**, version 0.8.1 |
+| **DPS-150P** | none here: version 0.8.1 has not been run on a DPS-150P. Its sources build with `make fw150p` ([build.md](../docs/develop/build.md)). The base project publishes [its own 0.4.2 image](https://github.com/mykobzar/dps-150p-open/tree/main/release) |
 
 | File | Version | Size | sha256 |
 |---|---|---|---|
-| `DPS-150.bin` | 0.8.0 | 161 460 bytes | `d997fd8936d94d3837a72e9f9b93bad570057594cd7f48decba49c07591e627b` |
+| `DPS-150.bin` | 0.8.1 | 161 236 bytes | `bcf53a4f13c17ff461615cabc4613feb314562a1b15b8d1a6586131b11b6761b` |
 
 > **Before you install**
 >

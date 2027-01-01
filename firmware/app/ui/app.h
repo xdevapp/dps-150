@@ -62,8 +62,8 @@ typedef struct {
     int8_t key;                                         /* key that is down, or -1 */
     bool key_done;
     uint16_t hold;                                      /* 0 or 1..256: fraction of the hold time */
-    uint32_t key_at, hint_until, note_until, toast_until, active_at;
-    bool hints, note, toast, locked, asleep;
+    uint32_t key_at, note_until, toast_until, active_at;
+    bool note, toast, locked, asleep;
     bool note_stays, ground_due;                        /* note stays until the first key press; tell about PC ground as soon as the note row is free */
     uint32_t now;
     const char *note_text;

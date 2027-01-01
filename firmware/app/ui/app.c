@@ -6,7 +6,6 @@
 #include <string.h>
 
 #define COUNT(x) ((int)(sizeof(x) / sizeof *(x)))
-#define HINT_MS FN_HINT_MS
 #define NOTE_MS 2000u
 
 /* ---- settings of the System page: each is a choice of one option */
@@ -234,7 +233,7 @@ void app_hints(const app_t *a, fn_hint h[5])
 }
 
 /* ---- actions */
-static void go(app_t *a, screen_t s) { a->screen = s; a->edit = false; a->hints = false; }
+static void go(app_t *a, screen_t s) { a->screen = s; a->edit = false; }
 static int wrap(int v, int n) { return ((v % n) + n) % n; }
 static int clamp(int64_t v, int n) { return v < 0 ? 0 : v >= n ? n - 1 : (int)v; }
 static void show_focus(uint8_t *first, int focus) { if (focus < *first) *first = (uint8_t)focus; if (focus >= *first + LIST_ROWS) *first = (uint8_t)(focus - LIST_ROWS + 1); }
@@ -652,7 +651,7 @@ static void key_long(app_t *a, int k)
     if (a->screen == SCR_CHECK && k == K_HOME) go(a, SCR_LIST);
     else if (a->screen == SCR_CHARGE && k == K_SWAP) charge_go(a);
     else if (a->screen == SCR_PROGRAM && k == K_SWAP) prog_go(a);
-    else if (a->screen == SCR_MAIN && k == K_HOME) { device_stats_reset(a->d); a->hints = false; }
+    else if (a->screen == SCR_MAIN && k == K_HOME) device_stats_reset(a->d);
     else if (a->screen == SCR_MAIN && k == K_M) go(a, SCR_STATS);
     else if (a->screen == SCR_STATS && k == K_HOME) device_stats_reset(a->d);
     else if (a->screen == SCR_MAIN && k == K_SWAP) { a->graph.cursor = false; a->graph.back = 0; graph_columns(&a->graph); go(a, SCR_GRAPH); }
@@ -718,7 +717,6 @@ void app_step(app_t *a, const input_t *in)
     a->now = in->now;
     if (a->note && !a->note_stays && (int32_t)(a->now - a->note_until) >= 0) a->note = false;
     if (a->toast && (int32_t)(a->now - a->toast_until) >= 0) a->toast = false;
-    if (a->hints && a->key < 0 && (int32_t)(a->now - a->hint_until) >= 0) a->hints = false;
 
     if (d->measured && d->meas_at != a->meas_seen) {
         a->meas_seen = d->meas_at;
@@ -796,8 +794,7 @@ void app_step(app_t *a, const input_t *in)
         a->run_off = cut;
         a->key = (int8_t)k; a->key_at = a->now; a->key_done = false; a->hold = 0;
         if (d->sound.click) hw_play(&click, 1, d->sound.click);
-        if (a->screen == SCR_MAIN) { a->hints = true; a->hint_until = a->now + HINT_MS; }
-        if (!has_long(a, k)) { a->key_done = true; key_short(a, k); if (a->screen == SCR_MAIN) { a->hints = true; a->hint_until = a->now + HINT_MS; } }
+        if (!has_long(a, k)) { a->key_done = true; key_short(a, k); }
     } else if (a->key >= 0) {
         uint32_t t = a->now - a->key_at;
         if (!(in->held >> a->key & 1u)) {

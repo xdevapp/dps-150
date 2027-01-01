@@ -1,6 +1,6 @@
 # What does the main screen show and what do the keys do?
 
-For anyone who uses a DPS-150 or DPS-150P with this firmware (0.8.0). This page explains every part of the main
+For anyone who uses a DPS-150 or DPS-150P with this firmware (0.8.1). This page explains every part of the main
 screen, every key, how to change the setpoints, how **RUN** works, the memory cells **M1**–**M6** and the key lock.
 
 Screens are drawn by the firmware's own code on a PC.
@@ -41,13 +41,12 @@ charge, red is a fault. The title line of the other screens has the same colour.
 | **OVP**, **OCP** | The overvoltage and overcurrent limits. You change them in the menu: [protections.md](protections.md). |
 | Field, bottom left | How long the output has been on, `hh:mm:ss`. |
 | **V set**, **I set** | The setpoints: the voltage to hold and the current limit. |
-| Bottom row | Power, charge and energy delivered: [graph-and-statistics.md](graph-and-statistics.md). |
+| Row under the setpoints | Power, charge and energy delivered: [graph-and-statistics.md](graph-and-statistics.md). |
 
 The readings are averaged: the digits change 2.5 times a second, and a real jump shows at once. Last digits that
 noise makes unsure are drawn grey.
 
-The bottom row shows power, charge and energy. For 3 s after a key press it shows the key labels instead. A note from the
-device also appears in this row; the notes are listed [at the end of this page](#notes-in-the-bottom-row).
+The bottom row always shows the key labels. A note from the device takes their place for a few seconds; the notes are listed [at the end of this page](#notes-in-the-bottom-row).
 
 ## The keys
 
@@ -85,9 +84,6 @@ hold action.</td>
 <td>The <b>M</b> key is held on the cells screen: the label reads <b>Save</b> and the bar grows.</td>
 </tr>
 </table>
-
-On the main screen the labels are hidden until you press a key. To see them without changing anything, press **<**: this
-key does nothing on the main screen.
 
 ### What each key does on each screen
 

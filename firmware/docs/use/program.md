@@ -1,6 +1,6 @@
 # How do I make the output follow a program?
 
-For anyone who uses a DPS-150 or DPS-150P with this firmware (0.8.0). The device can go through a list of voltages by
+For anyone who uses a DPS-150 or DPS-150P with this firmware (0.8.1). The device can go through a list of voltages by
 itself, or turn the output on and off many times. No PC is needed.
 
 <img src="../../images/150-program.png" width="320" alt="Program screen: Kind List of steps, Repeat 2, three steps, the second one Output off">

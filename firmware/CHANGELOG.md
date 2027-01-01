@@ -3,6 +3,11 @@
 For someone who takes a prebuilt file or updates. Each entry lists what the firmware of that version does. Where the
 file is: [release/](release/README.md). Up to 0.4.2 this is the history of the base project, dps-150p-open.
 
+## 0.8.1
+
+- The key labels are always on the main screen. Before, power, charge and energy took their place 3 s after a key press;
+  now these have a row of their own.
+
 ## 0.8.0
 
 - A program on a PC can start a charge that the device runs by itself, with its own voltage, current and stops: it goes
