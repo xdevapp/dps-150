@@ -11,6 +11,9 @@ func L(_ key: String, _ args: CVarArg...) -> String {
 }
 
 func fmt(_ v: Double?, _ dec: Int) -> String { v.map { String(format: "%.\(dec)f", $0) } ?? "—" }
+func counter(_ x: Double?, _ milli: String, _ full: String) -> String {
+    x.map { let c = counterDigits($0); return c.value + " " + L(c.milli ? milli : full) } ?? "—"
+}
 
 /// The saved bridges (pairing links, one per line) live in the Keychain.
 enum Keychain {

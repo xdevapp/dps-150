@@ -54,6 +54,19 @@ private let points: [Font.TextStyle: CGFloat] = [
     .title: 30, .title2: 24, .title3: 22, .headline: 19, .body: 19, .callout: 18, .subheadline: 17, .caption: 14, .caption2: 13,
 ]
 
+/// The counters of charge and energy as the device writes them: four digits, thousandths of the unit below 10.
+public func counterDigits(_ x: Double) -> (value: String, milli: Bool) {
+    let u = x * 1e6
+    switch u {
+    case ..<9_999.5: return (String(format: "%.3f", u / 1e3), true)
+    case ..<99_995: return (String(format: "%.2f", u / 1e3), true)
+    case ..<999_950: return (String(format: "%.1f", u / 1e3), true)
+    case ..<9_999_500: return (String(format: "%.3f", x), false)
+    case ..<99_995_000: return (String(format: "%.2f", x), false)
+    default: return (String(format: "%.1f", x), false)
+    }
+}
+
 /// What the main panel says with its colour, as on the device.
 public enum PanelState {
     case off, on, pause, charge, fault
