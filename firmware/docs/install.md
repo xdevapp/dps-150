@@ -108,6 +108,9 @@ bootloader from the PC: `SYST:BOOT` answers with error -200.
 From version 0.7.0 on, the [Mac app](../../README.md) replaces the firmware through the same cable and serial port that it
 uses for control: no key, no disk, no Linux. Version 0.7.0 itself has to be installed once through the disk, as above.
 
+When a device with firmware 0.7.0 or later is connected, the app looks for a newer release on GitHub and offers to
+install it. To install a file of your own:
+
 1. Turn the output off and disconnect the load and the battery.
 2. In the app: **Settings** > **Device** > **Update Firmware…**, then choose `DPS-150.bin`. The app refuses a file that is
    not a DPS-150 image of version 0.7.0 or later.

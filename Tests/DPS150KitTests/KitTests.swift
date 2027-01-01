@@ -438,6 +438,15 @@ final class KitTests: XCTestCase {
         return b
     }
 
+    func testNewerFirmware() {
+        let tags = ["v1.0.4", "firmware-v0.9.0", "firmware-v0.10.0", "v2.0.0", "firmware-v0.8.0"]
+        XCTAssertEqual(newerFirmware(tags: tags, than: "0.8.0"), "firmware-v0.10.0")
+        XCTAssertNil(newerFirmware(tags: tags, than: "0.10.0"))
+        XCTAssertNil(newerFirmware(tags: tags, than: "0.11.0"))
+        XCTAssertNil(newerFirmware(tags: ["v1.0.4"], than: "0.7.0"))
+        XCTAssertEqual(["0.6.0", "0.7.0", "0.10.0", "V1.3", ""].map(firmwareHasUpdater), [false, true, true, false, false])
+    }
+
     func testFirmwareImage() {
         XCTAssertEqual(crc32(Array("123456789".utf8)), 0xCBF4_3926)
         let good = firmware()

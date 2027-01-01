@@ -277,3 +277,9 @@
 "напряжение на аккумуляторе выше конечного: проверьте тип" = "the battery voltage is above the target: check the type";
 "прибор не принимает такие значения" = "the device does not take these values";
 "Заряд ведёт сам прибор: он продолжится, даже если закрыть приложение или вынуть кабель. Остановить его можно здесь или кнопкой RUN на приборе. Когда в режиме CV ток держится ниже порога 10 с, прибор выключит выход. Аварийный стоп — при срабатывании защиты, напряжении выше цели на 0.15 В и по таймауту. OVP и OCP на время заряда прибор ставит сам." = "The device runs the charge by itself: it goes on even if you close the app or unplug the cable. Stop it here or with the RUN key on the device. When the current in CV stays below the threshold for 10 s, the device switches the output off. Emergency stop: a protection trips, the voltage is 0.15 V above the target, or the time limit is reached. The device sets OVP and OCP for the charge by itself.";
+"Не удалось скачать прошивку: %@" = "Could not download the firmware: %@";
+"Доступна новая прошивка %@" = "New firmware %@ is available";
+"В приборе установлена версия %@." = "The device has version %@.";
+"Перед установкой отключите нагрузку и батарею от выхода. Не отключайте кабель, пока обновление не закончится." = "Before you install it, disconnect the load and the battery from the output. Do not unplug the cable until the update is finished.";
+"Загрузка прошивки…" = "Downloading the firmware…";
+"Установить прошивку" = "Install";

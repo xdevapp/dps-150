@@ -41,6 +41,20 @@ public enum FirmwareUpdateError: LocalizedError, Equatable {
     }
 }
 
+/// The factory firmware ("V1.2") and ours before 0.7.0 have no updater.
+public func firmwareHasUpdater(_ version: String) -> Bool {
+    version.first?.isNumber == true && version.compare("0.7.0", options: .numeric) != .orderedAscending
+}
+
+public let firmwareTagPrefix = "firmware-v"
+
+/// The newest firmware release among the tags of the repository, if it is newer than the installed version.
+public func newerFirmware(tags: [String], than installed: String) -> String? {
+    tags.filter { $0.hasPrefix(firmwareTagPrefix) }
+        .max { $0.compare($1, options: .numeric) == .orderedAscending }
+        .flatMap { $0.dropFirst(firmwareTagPrefix.count).compare(installed, options: .numeric) == .orderedDescending ? $0 : nil }
+}
+
 private func le32(_ b: [UInt8], _ off: Int) -> UInt32 { (0..<4).reduce(0) { $0 | UInt32(b[off + $1]) << (8 * UInt32($1)) } }
 private func bytes32(_ v: UInt32) -> [UInt8] { (0..<4).map { UInt8(truncatingIfNeeded: v >> (8 * UInt32($0))) } }
 
@@ -78,7 +92,7 @@ private func startUpdater(_ port: String) throws {
     // no answer: the updater may be there already, after an interrupted update
     guard let version = link.firmwareVersion() else { return }
     // the factory firmware and ours before 0.7.0 are not sent a register they do not know
-    guard version.first?.isNumber == true, version.compare("0.7.0", options: .numeric) != .orderedAscending else {
+    guard firmwareHasUpdater(version) else {
         throw FirmwareUpdateError.oldFirmware(version)
     }
     link.write(buildFrame(Cmd.set, Reg.update, Array("UPD1".utf8)))

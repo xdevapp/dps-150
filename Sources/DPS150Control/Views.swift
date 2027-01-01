@@ -295,6 +295,11 @@ struct ContentView: View {
                                     set: { if !$0 { updater.available = nil } })) {
             if let rel = updater.available { UpdateSheet(u: updater, rel: rel) }
         }
+        // one sheet at a time: the app first
+        .sheet(isPresented: Binding(get: { updater.firmware != nil && updater.available == nil },
+                                    set: { if !$0 && updater.available == nil { updater.firmware = nil } })) {
+            if let rel = updater.firmware { FirmwareSheet(u: updater, m: m, rel: rel) }
+        }
     }
 
     private var connectionBar: some View {

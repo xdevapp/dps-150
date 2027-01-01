@@ -182,6 +182,7 @@ private func savePanel(_ title: String, _ name: String) -> URL? {
         engine.limits = Limits(vmax: limitV > 0 ? limitV : nil, imax: limitI > 0 ? limitI : nil)
         status = L("Лимиты записаны")
     }
+    @ObservationIgnored private var firmwareChecked = false
     @ObservationIgnored private var devSetV: Double?
     @ObservationIgnored private var devSetI: Double?
     @ObservationIgnored private var devProt: [UInt8: Double] = [:]
@@ -240,6 +241,10 @@ private func savePanel(_ title: String, _ name: String) -> URL? {
         }
         guard confirm(L("Установить прошивку %@? Отключите нагрузку и батарею от выхода. Не отключайте кабель, пока обновление не закончится.", image.version)) else { return }
         guard canUpdateFirmware else { return }
+        install(image)
+    }
+
+    func install(_ image: FirmwareImage, finished: @escaping () -> Void = {}) {
         let port = port
         disconnect()
         updating = 0
@@ -250,6 +255,7 @@ private func savePanel(_ title: String, _ name: String) -> URL? {
             DispatchQueue.main.async { [self] in
                 ProcessInfo.processInfo.endActivity(awake)
                 updating = nil
+                finished()
                 switch result {
                 case .success:
                     connect()
@@ -278,6 +284,7 @@ private func savePanel(_ title: String, _ name: String) -> URL? {
             devProt = [:]
             devProg = nil
             progStatus = ""
+            firmwareChecked = false
             connected = true
             connLabel = L("Подключение…")
             connColor = cDim
@@ -324,6 +331,10 @@ private func savePanel(_ title: String, _ name: String) -> URL? {
         if kind == .measurement || kind == .dump || reg == Reg.modelName || reg == Reg.firmwareVersion {
             connLabel = "● \(s.model ?? "DPS-150") \(s.fwVersion ?? "")"
             connColor = cOK
+        }
+        if !firmwareChecked, s.model == "DPS-150", let v = s.fwVersion, firmwareHasUpdater(v), port != demoPort {
+            firmwareChecked = true
+            Updater.shared.checkFirmware(installed: v)
         }
         if kind == .measurement, let v = s.outVoltage, let i = s.outCurrent, let p = s.outPower {
             append(v, i, p)   // live telemetry only, not the dump
