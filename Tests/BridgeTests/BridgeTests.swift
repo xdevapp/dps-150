@@ -14,6 +14,16 @@ import XCTest
     private var fake: FakeDPS150?
     private var address = BridgeAddress(host: "127.0.0.1")
 
+    /// The same switch points as counter() in firmware/app/ui/app_draw.c.
+    func testCounterDigitsAreTheDevices() {
+        let cases: [(Double, String, Bool)] = [(0, "0.000", true), (0.001067, "1.067", true), (0.0128, "12.80", true),
+            (0.3975, "397.5", true), (0.99996, "1.000", false), (1.388, "1.388", false), (12.346, "12.35", false), (123.44, "123.4", false)]
+        for (x, text, milli) in cases {
+            let c = counterDigits(x)
+            XCTAssertEqual(c.value, text); XCTAssertEqual(c.milli, milli, text)
+        }
+    }
+
     override func setUp() async throws {
         if let link = ProcessInfo.processInfo.environment["BRIDGE_URL"] {
             address = try XCTUnwrap(BridgeAddress(link: link), "BRIDGE_URL")

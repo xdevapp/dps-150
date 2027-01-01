@@ -27,8 +27,9 @@
 "Забыть мост" = "Forget Bridge";
 "Не гасить экран, пока есть связь" = "Keep the screen on while connected";
 "Готово" = "Done";
-"%@ мА·ч" = "%@ mAh";
-"%@ Вт·ч" = "%@ Wh";
+"А·ч" = "Ah";
+"Вт·ч" = "Wh";
+"мВт·ч" = "mWh";
 "■ Остановить заряд" = "■ Stop Charging";
 "Напряжение" = "Voltage";
 "Ток" = "Current";

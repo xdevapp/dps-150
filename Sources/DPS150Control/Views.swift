@@ -11,6 +11,10 @@ func fmt(_ v: Double?, _ dec: Int, _ unit: String = "") -> String {
     v.map { String(format: "%.\(dec)f", $0) + (unit.isEmpty ? "" : " " + L(unit)) } ?? "—"
 }
 
+func counter(_ x: Double?, _ milli: String, _ full: String) -> String {
+    x.map { let c = counterDigits($0); return c.value + " " + L(c.milli ? milli : full) } ?? "—"
+}
+
 // ---- app -----------------------------------------------------------------
 
 final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
@@ -338,7 +342,7 @@ struct ContentView: View {
         MainPanel(panel.state, title: panel.title, mode: s.outputOn ? s.mode ?? "" : "",
                   notes: ["OVP " + fmt(s.ovp, 2, "В"), "OCP " + fmt(s.ocp, 2, "А"),
                           m.outOnSince.map { fmtDur(monotonic() - $0) } ?? "00:00"],
-                  volts: fmt(s.outVoltage, 3), amps: fmt(s.outCurrent, 3), digits: 70)
+                  volts: fmt(s.outVoltage, 2), amps: fmt(s.outCurrent, 3), digits: 70)
             .fixedSize(horizontal: false, vertical: true)
         HStack(spacing: tileGap) {
             Tile(L("Уст. V"), fmt(s.setVoltage, 2, "В"))
@@ -346,8 +350,8 @@ struct ContentView: View {
         }
         HStack(spacing: tileGap) {
             Tile("", fmt(s.outPower, 2, "Вт"))
-            Tile("", s.capacityAh.map { $0 < 1 ? fmt($0 * 1000, 0, "мА·ч") : fmt($0, 3, "А·ч") } ?? "—")
-            Tile("", fmt(s.energyWh, 3, "Вт·ч"))
+            Tile("", counter(s.capacityAh, "мА·ч", "А·ч"))
+            Tile("", counter(s.energyWh, "мВт·ч", "Вт·ч"))
         }
         HStack(spacing: tileGap) {
             Tile(L("Вход"), fmt(s.inputVoltage, 2, "В"))

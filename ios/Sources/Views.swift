@@ -318,11 +318,11 @@ struct ConsoleView: View {
         let size: CGFloat = compact ? 17 : 26
         return VStack(spacing: tileGap) {
             MainPanel(panel.state, title: panel.title, mode: live && s.output ? tm?.mode ?? "" : "", notes: [],
-                      volts: fmt(tm?.v, 3), amps: fmt(tm?.i, 3), digits: compact ? 84 : 150)
+                      volts: fmt(tm?.v, 2), amps: fmt(tm?.i, 3), digits: compact ? 84 : 150)
             HStack(spacing: tileGap) {
                 Tile("", fmt(tm?.p, 2) + " " + L("Вт"), size: size)
-                Tile("", L("%@ мА·ч", fmt(tm?.ah.map { $0 * 1000 }, 0)), size: size)
-                Tile("", L("%@ Вт·ч", fmt(tm?.wh, 2)), size: size)
+                Tile("", counter(tm?.ah, "мА·ч", "А·ч"), size: size)
+                Tile("", counter(tm?.wh, "мВт·ч", "Вт·ч"), size: size)
             }
             HStack(spacing: tileGap) {
                 Tile(L("Вход"), fmt(tm?.vin, 1) + " " + L("В"), size: size)
