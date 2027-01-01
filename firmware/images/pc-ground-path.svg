@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 400" width="760" height="400" role="img" aria-label="Current path past the shunt when the load minus is tied to the ground of the PC">
+<style>text{font-family:Helvetica,Arial,sans-serif;fill:#1f2328}.t{font-size:17px;font-weight:bold}.h{font-size:14px;font-weight:bold}.s{font-size:13px}.n{font-size:12px;fill:#57606a}.m{font-family:Menlo,Consolas,monospace;font-size:12px}</style>
+<rect width="760" height="400" rx="8" fill="#f6f8fa"/>
+<text x="20" y="30" class="t">Why a shared ground with the PC bypasses the current limit</text>
+<rect x="40" y="60" width="300" height="250" rx="6" fill="#ffffff" stroke="#1f2328" stroke-width="1.5"/><text x="52" y="82" class="h">DPS-150 / DPS-150P</text>
+<rect x="60" y="110" width="110" height="50" fill="#b6e3ff" stroke="#1f2328" stroke-width="1.5"/><text x="115" y="140" class="s" text-anchor="middle">power stage</text>
+<rect x="195" y="212" width="80" height="36" fill="#ffd8b5" stroke="#1f2328" stroke-width="1.5"/><text x="235" y="235" class="h" text-anchor="middle">shunt</text>
+<rect x="470" y="110" width="110" height="140" fill="#d0d7de" stroke="#1f2328" stroke-width="1.5"/><text x="525" y="185" class="h" text-anchor="middle">load</text>
+<rect x="470" y="300" width="250" height="60" rx="6" fill="#ffffff" stroke="#1f2328" stroke-width="1.5"/><text x="595" y="335" class="h" text-anchor="middle">PC (grounded)</text>
+<path d="M170 125 H470" stroke="#1f2328" stroke-width="2" fill="none"/><text x="352" y="118" class="s">V+</text>
+<path d="M470 230 H275 M195 230 H115 V160" stroke="#1f2328" stroke-width="2" fill="none"/><text x="352" y="224" class="s">V-</text>
+<path d="M115 230 V285 H340" stroke="#1f2328" stroke-width="2" fill="none"/><text x="125" y="278" class="n">device ground</text>
+<path d="M340 285 H400 V330 H470" stroke="#cf222e" stroke-width="3" fill="none"/>
+<path d="M525 250 V300" stroke="#cf222e" stroke-width="3" fill="none" stroke-dasharray="7 5"/>
+<text x="348" y="350" class="s" fill="#cf222e">micro-USB cable</text>
+<text x="535" y="280" class="s">load minus tied to PC ground</text>
+<path d="M300 230 l14 -6 v12 z" fill="#1f2328"/><path d="M525 290 l-6 -14 h12 z" fill="#cf222e"/><path d="M415 330 l14 -6 v12 z" fill="#cf222e"/>
+<text x="20" y="386" class="n">Schematic, not to scale. Black: return current through the shunt (measured and limited). Red: return current past the shunt.</text>
+</svg>

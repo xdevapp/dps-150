@@ -212,6 +212,7 @@ public final class BridgeServer {
         s.metering = dev.meteringOn
         s.vmaxDev = dev.maxVoltage
         s.imaxDev = dev.maxCurrent
+        s.extras = dev.extras
         let l = engine.limits
         s.limitV = l.vmax
         s.limitI = l.imax
@@ -248,6 +249,10 @@ public final class BridgeServer {
             connected = false
             dev = DeviceState()
             pushState()
+            if program.state == "running" {   // not ours to follow any more
+                program = ProgramStatus()
+                broadcast(.program(program))
+            }
         case .frame(let s, let kind, _):
             let before = dev.protection ?? ""
             dev = s
@@ -279,6 +284,15 @@ public final class BridgeServer {
             } else {
                 event("alarm", "charge_aborted", msg)
             }
+        case .programStatus(let msg):
+            program = ProgramStatus(kind: "steps", state: "running", msg: msg)
+            broadcast(.program(program))
+        case .programFinished(let msg, let ok, let byUser):
+            program = ProgramStatus(kind: "steps", state: ok ? "done" : "aborted", msg: msg)
+            broadcast(.program(program))
+            event(ok ? "info" : byUser ? "warn" : "alarm", ok ? "steps_done" : byUser ? "steps_stopped" : "steps_aborted", msg)
+        case .fuse:
+            event("alarm", "fuse", L("Сработал предохранитель прибора: выход выключен"))
         }
     }
 
@@ -316,7 +330,7 @@ public final class BridgeServer {
     private func exec(_ m: ClientMsg) throws {
         // The trust boundary: every number that came from the network is finite and not negative.
         let nums = [m.v, m.i, m.ovp, m.ocp, m.opp, m.otp, m.lvp, m.vmax, m.imax,
-                    m.program?.v, m.program?.i, m.program?.cutoff, m.program?.maxMin, m.program?.maxMah]
+                    m.program?.v, m.program?.i, m.program?.cutoff, m.program?.maxMin, m.program?.maxMah]   // m.steps: StepProgram.valid
         guard nums.allSatisfy({ $0.map { $0.isFinite && $0 >= 0 } ?? true }) else { throw Refusal(code: "bad_value") }
 
         switch m.op {
@@ -330,11 +344,14 @@ public final class BridgeServer {
             engine.estop()
         case "preset.apply":
             guard let n = m.n, dev.presets.indices.contains(n - 1) else { throw Refusal(code: "bad_value") }
-            try engine.set(v: dev.presets[n - 1].v, i: dev.presets[n - 1].i)
+            try engine.applyPreset(n)
         case "preset.save":
             guard let n = m.n, (1...6).contains(n), let v = m.v ?? dev.setVoltage, let i = m.i ?? dev.setCurrent,
                   v <= 30, i <= 5.1 else { throw Refusal(code: "bad_value") }
             try engine.savePreset(n, v: v, i: i)
+        case "preset.limits":
+            guard let n = m.n, (1...6).contains(n) else { throw Refusal(code: "bad_value") }
+            try engine.setPresetLimits(n, ovp: m.ovp ?? 0, ocp: m.ocp ?? 0)
         case "protect":
             for (reg, value) in [(Reg.ovp, m.ovp), (Reg.ocp, m.ocp), (Reg.opp, m.opp), (Reg.otp, m.otp), (Reg.lvp, m.lvp)] {
                 if let value { try engine.setProtection(reg, value) }
@@ -347,6 +364,14 @@ public final class BridgeServer {
         case "device":
             if let b = m.brightness { try engine.setBrightness(b) }
             if let v = m.volume { try engine.setVolume(v) }
+            if m.fuse != nil || m.ramp != nil { try engine.setOutputBehaviour(fuse: m.fuse, ramp: m.ramp) }
+        case "steps.save":
+            guard let p = m.steps else { throw Refusal(code: "bad_value") }
+            try engine.saveProgram(p)
+        case "steps.start":
+            guard let p = m.steps else { throw Refusal(code: "bad_value") }
+            if m.confirm != true, p.top(setpoint: dev.setVoltage ?? 0) > Self.confirmAbove { throw Refusal(code: "need_confirm") }
+            try engine.startProgram(p)
         case "program.start":
             guard let p = m.program, p.type == "charge", p.v > 0, p.i > 0, (1...2880).contains(p.maxMin) else {
                 throw Refusal(code: "bad_value")
@@ -361,6 +386,7 @@ public final class BridgeServer {
                                    guards: p.guards ?? false)
         case "program.stop":
             engine.stopCharge()
+            engine.stopProgram()
         default:
             throw Refusal(code: "unknown_op")
         }

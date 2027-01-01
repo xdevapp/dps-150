@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 400" width="760" height="400" role="img" aria-label="DPS-150P current ranges: three sense resistors in series in the negative lead, two bypass switches on PC7 and PC6">
+<style>text{font-family:Helvetica,Arial,sans-serif;fill:#1f2328}.t{font-size:17px;font-weight:bold}.h{font-size:14px;font-weight:bold}.s{font-size:13px}.n{font-size:12px;fill:#57606a}.m{font-family:Menlo,Consolas,monospace;font-size:12px}</style>
+<rect width="760" height="400" rx="8" fill="#f6f8fa"/>
+<text x="20" y="30" class="t">DPS-150P: current ranges</text>
+<text x="30" y="155" class="s">V- terminal</text>
+<text x="640" y="155" class="s">power stage</text>
+<text x="640" y="172" class="s">minus</text>
+<path d="M110 150 H170 M270 150 H330 M430 150 H490 M590 150 H635" stroke="#1f2328" stroke-width="2" fill="none"/>
+<g stroke="#1f2328" stroke-width="1.5"><rect x="170" y="132" width="100" height="36" fill="#ffd8b5"/><rect x="330" y="132" width="100" height="36" fill="#ffd8b5"/><rect x="490" y="132" width="100" height="36" fill="#d0d7de"/></g>
+<g class="h" text-anchor="middle"><text x="220" y="155">100 &#937;</text><text x="380" y="155">1 &#937;</text><text x="540" y="155">R008</text></g>
+<path d="M150 150 V90 H195 M245 90 H290 V150" stroke="#1f2328" stroke-width="2" fill="none"/><path d="M195 90 L240 74" stroke="#1f2328" stroke-width="2" fill="none"/>
+<path d="M310 150 V90 H355 M405 90 H450 V150" stroke="#1f2328" stroke-width="2" fill="none"/><path d="M355 90 L400 74" stroke="#1f2328" stroke-width="2" fill="none"/>
+<circle cx="195" cy="90" r="3.5"/><circle cx="245" cy="90" r="3.5"/><circle cx="355" cy="90" r="3.5"/><circle cx="405" cy="90" r="3.5"/>
+<g class="s" text-anchor="middle"><text x="220" y="62">switch PC7</text><text x="380" y="62">switch PC6</text></g>
+<g class="n" text-anchor="middle"><text x="220" y="188">measured on PC4</text><text x="380" y="188">measured on PC5</text><text x="540" y="188">measured on PA3</text>
+<text x="220" y="204">&#181;A range</text><text x="380" y="204">mA range</text><text x="540" y="204">A range</text></g>
+<g stroke="#1f2328" stroke-width="1.5" fill="#ffffff"><rect x="30" y="232" width="700" height="112"/></g>
+<path d="M30 260 H730 M30 288 H730 M30 316 H730 M150 232 V344 M290 232 V344 M430 232 V344" stroke="#1f2328" stroke-width="1.5"/>
+<g class="h"><text x="40" y="251">Range</text><text x="160" y="251">PC7</text><text x="300" y="251">PC6</text><text x="440" y="251">Current flows through</text></g>
+<g class="s"><text x="40" y="279">&#181;A</text><text x="160" y="279">0 (open)</text><text x="300" y="279">0 (open)</text><text x="440" y="279">100 &#937;, 1 &#937; and the R008 shunt</text>
+<text x="40" y="307">mA</text><text x="160" y="307">1 (closed)</text><text x="300" y="307">0 (open)</text><text x="440" y="307">1 &#937; and the R008 shunt</text>
+<text x="40" y="335">A</text><text x="160" y="335">1 (closed)</text><text x="300" y="335">1 (closed)</text><text x="440" y="335">R008 shunt</text></g>
+<text x="20" y="368" class="n">Schematic, not to scale: the order of the parts follows the pin states of the microcontroller, not a traced circuit.</text>
+<text x="20" y="386" class="n">Comparator inputs PC1 (to mA) and PC0 (to A) widen the range when the current rises.</text>
+</svg>

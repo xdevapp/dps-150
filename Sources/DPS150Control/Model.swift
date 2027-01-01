@@ -11,48 +11,6 @@ import UserNotifications
 
 let appName = "DPS-150 Control"
 
-/// Battery chemistry on the charger screen: profiles, currents, thresholds and warnings depend on it.
-struct Chemistry {
-    let name: String
-    /// Target-voltage profiles (v == nil — "Custom"). Empty — NiMH: the voltage limit
-    /// is derived from the cell count, and the charge ends on accumulated capacity.
-    let profiles: [(name: String, v: Double?)]
-    let rates: [(name: String, c: Double)]
-    let defRate: Int       // index into rates
-    let cutC: Double       // end-of-charge threshold in CV, as a fraction of capacity
-    let maxV: Double       // for the "Custom" profile: above this we ask again
-    let maxMin: Double     // default timeout
-    let note: String
-    var experimental = false   // never tested on a real battery — show a notice
-}
-
-let nimhCellV = 1.6        // per-cell voltage limit for NiMH (at 0.1C a cell never reaches it)
-let nimhOvercharge = 1.5   // standard NiMH charge: 0.1C × 15 h = 150 % of capacity
-
-private let liRates: [(name: String, c: Double)] =
-    [("0.2C (бережно)", 0.2), ("0.5C (стандарт)", 0.5), ("0.7C", 0.7), ("1C (быстро)", 1.0)]
-
-let chemistries: [Chemistry] = [
-    Chemistry(name: "Li-ion",
-              profiles: [("Li-ion 4.20 В (полный заряд)", 4.20), ("Li-ion 4.10 В (щадящий)", 4.10),
-                         ("Li-ion 3.80 В (хранение)", 3.80), ("Свой", nil)],
-              rates: liRates, defRate: 1, cutC: 0.1, maxV: 4.2, maxMin: 240,
-              note: "⚠ Одна Li-ion банка, не выше 4.2 В. Сборки из нескольких банок — только с платой балансировки. LiFePO4 заряжайте на своей вкладке."),
-    Chemistry(name: "LiFePO4",
-              profiles: [("LiFePO4 3.60 В", 3.60), ("LiFePO4 3.45 В (щадящий)", 3.45), ("Свой", nil)],
-              rates: liRates, defRate: 1, cutC: 0.1, maxV: 3.65, maxMin: 240,
-              note: "⚠ Одна LiFePO4 (IFR) банка, не выше 3.65 В. Сборки из нескольких банок — только с платой балансировки."),
-    Chemistry(name: "NiMH", profiles: [],
-              rates: [("0.1C (стандарт)", 0.1)], defRate: 0, cutC: 0.02, maxV: 0, maxMin: 990,
-              note: "⚠ NiMH не заряжают по CC/CV. Здесь — стандартный медленный заряд током 0.1C: стоп по набранной ёмкости (150 %) и по таймеру. Ставьте на заряд разряженные банки — счёт идёт от нуля. Быстрый заряд с −ΔV не поддерживается.", experimental: true),
-    Chemistry(name: "Свинцовые",
-              profiles: [("6 В — 7.20 В", 7.20), ("12 В — 14.40 В", 14.40), ("12 В гелевый — 14.10 В", 14.10),
-                         ("Свой", nil)],
-              rates: [("0.1C (стандарт)", 0.1), ("0.2C", 0.2), ("0.3C (быстро)", 0.3)],
-              defRate: 0, cutC: 0.03, maxV: 14.7, maxMin: 1440,
-              note: "⚠ Свинцовые 6 и 12 В (AGM, гелевые, с жидким электролитом). Заряжайте в проветриваемом месте. Входное напряжение прибора должно быть выше конечного. После отсечки выход выключается, поддерживающего заряда нет.", experimental: true),
-]
-
 struct Sample: Identifiable {
     let t: Double
     let v: Double
@@ -132,7 +90,7 @@ private func savePanel(_ title: String, _ name: String) -> URL? {
     var spV = 5.0
     var spI = 1.0
     var protEdit: [UInt8: Double] = [:]
-    /// UI mode: 0 — power supply, 1 — charger.
+    /// UI mode: 0 — power supply, 1 — charger, 2 — program.
     var tab = UserDefaults.standard.integer(forKey: "mode") {
         didSet { UserDefaults.standard.set(tab, forKey: "mode") }
     }
@@ -163,6 +121,14 @@ private func savePanel(_ title: String, _ name: String) -> URL? {
     var chMax = 240.0
     var charging = false
     var chargeStatus = L("Подключите банку к выходу (соблюдая полярность) и нажмите «Начать».")
+
+    // the device's own program; what is being edited here, until it is written
+    var prog = StepProgram()
+    var progRunning = false
+    var progStatus = ""
+    var extras: DeviceExtras? { state.extras }
+    /// On for the device even in a pause of a program: the output will come on by itself.
+    var outputBusy: Bool { state.outputOn || progRunning }
 
     @ObservationIgnored let engine = Engine()
 
@@ -216,9 +182,11 @@ private func savePanel(_ title: String, _ name: String) -> URL? {
         engine.limits = Limits(vmax: limitV > 0 ? limitV : nil, imax: limitI > 0 ? limitI : nil)
         status = L("Лимиты записаны")
     }
+    @ObservationIgnored private var firmwareChecked = false
     @ObservationIgnored private var devSetV: Double?
     @ObservationIgnored private var devSetI: Double?
     @ObservationIgnored private var devProt: [UInt8: Double] = [:]
+    @ObservationIgnored private var devProg: StepProgram?
     @ObservationIgnored private var samples: [Sample] = []
     @ObservationIgnored private var t0 = monotonic()
     @ObservationIgnored private var csv: FileHandle?
@@ -249,10 +217,54 @@ private func savePanel(_ title: String, _ name: String) -> URL? {
     func toggleConnection() { connected ? disconnect() : connect() }
 
     func connect() {
+        guard updating == nil else { return }
         do {
             try engine.connect(port: port)
         } catch {
             alert(L("Не удалось открыть %@:\n%@", port, error.localizedDescription))
+        }
+    }
+
+    /// Progress of a firmware update, 0...1; nil: none is running.
+    private(set) var updating: Double?
+    var canUpdateFirmware: Bool {
+        updating == nil && port != demoPort && !charging && !progRunning && !(connected && state.outputOn)
+    }
+
+    func updateFirmware() {
+        let p = NSOpenPanel()
+        p.title = L("Файл прошивки DPS-150")
+        p.allowedContentTypes = [UTType(filenameExtension: "bin") ?? .data]
+        guard p.runModal() == .OK, let url = p.url, canUpdateFirmware else { return }
+        guard let data = try? Data(contentsOf: url), let image = FirmwareImage(data) else {
+            return alert(L("Это не прошивка для DPS-150, которую можно установить из приложения (нужна версия 0.7.0 или новее)."))
+        }
+        guard confirm(L("Установить прошивку %@? Отключите нагрузку и батарею от выхода. Не отключайте кабель, пока обновление не закончится.", image.version)) else { return }
+        guard canUpdateFirmware else { return }
+        install(image)
+    }
+
+    func install(_ image: FirmwareImage, finished: @escaping () -> Void = {}) {
+        let port = port
+        disconnect()
+        updating = 0
+        status = L("Установка прошивки…")
+        let awake = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled], reason: "firmware update")
+        DispatchQueue.global(qos: .userInitiated).async { [self] in
+            let result = Result { try installFirmware(image, port: port) { done in DispatchQueue.main.async { self.updating = done } } }
+            DispatchQueue.main.async { [self] in
+                ProcessInfo.processInfo.endActivity(awake)
+                updating = nil
+                finished()
+                switch result {
+                case .success:
+                    connect()
+                    status = L("Прошивка %@ установлена", image.version)
+                case .failure(let e):
+                    status = L("Прошивка не установлена")
+                    alert(e.localizedDescription)
+                }
+            }
         }
     }
 
@@ -270,6 +282,9 @@ private func savePanel(_ title: String, _ name: String) -> URL? {
             devSetI = nil
             protEdit = [:]
             devProt = [:]
+            devProg = nil
+            progStatus = ""
+            firmwareChecked = false
             connected = true
             connLabel = L("Подключение…")
             connColor = cDim
@@ -278,6 +293,8 @@ private func savePanel(_ title: String, _ name: String) -> URL? {
             connected = false
             state = DeviceState()
             outOnSince = nil
+            progRunning = false
+            charging = false
             connLabel = L("Не подключено")
             connColor = cDim
         case .frame(let s, let kind, let reg):
@@ -296,6 +313,16 @@ private func savePanel(_ title: String, _ name: String) -> URL? {
             chargeStatus = s
         case .chargeFinished(let msg, let ok, _):
             chargeFinished(msg, ok)
+        case .programStatus(let s):
+            progRunning = true
+            progStatus = s
+        case .programFinished(let msg, let ok, let byUser):
+            progRunning = false
+            progStatus = (ok ? "✅ " : "⚠︎ ") + msg
+            if !byUser { notify(msg) }
+        case .fuse:
+            status = L("Сработал предохранитель прибора: выход выключен")
+            notify(status)
         }
     }
 
@@ -304,6 +331,10 @@ private func savePanel(_ title: String, _ name: String) -> URL? {
         if kind == .measurement || kind == .dump || reg == Reg.modelName || reg == Reg.firmwareVersion {
             connLabel = "● \(s.model ?? "DPS-150") \(s.fwVersion ?? "")"
             connColor = cOK
+        }
+        if !firmwareChecked, s.model == "DPS-150", let v = s.fwVersion, firmwareHasUpdater(v), port != demoPort {
+            firmwareChecked = true
+            Updater.shared.checkFirmware(installed: v)
         }
         if kind == .measurement, let v = s.outVoltage, let i = s.outCurrent, let p = s.outPower {
             append(v, i, p)   // live telemetry only, not the dump
@@ -314,6 +345,10 @@ private func savePanel(_ title: String, _ name: String) -> URL? {
             outOnSince = monotonic()
         }
         if kind == .dump || reg == Reg.voltageSet || reg == Reg.currentSet { syncSetpoints() }
+        if reg == Reg.extras, let p = s.extras?.program, p != devProg {   // as with setpoints below
+            prog = p
+            devProg = p
+        }
         if kind == .dump {
             // As with setpoints: the field is updated only when the value changed in the device.
             for (reg, v) in [Reg.ovp: s.ovp, Reg.ocp: s.ocp, Reg.opp: s.opp, Reg.otp: s.otp, Reg.lvp: s.lvp] {
@@ -364,8 +399,8 @@ private func savePanel(_ title: String, _ name: String) -> URL? {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: w)
     }
 
-    /// During a charge "off" aborts the charge (the engine does that).
-    func toggleOutput() { run { try engine.setOutput(!state.outputOn) } }
+    /// During a charge or a program "off" aborts it (the engine does that).
+    func toggleOutput() { run { try engine.setOutput(!outputBusy) } }
 
     func toggleMetering() { run { try engine.setMetering(!state.meteringOn) } }
 
@@ -373,7 +408,7 @@ private func savePanel(_ title: String, _ name: String) -> URL? {
         guard state.presets.count >= n else { return }
         spV = state.presets[n - 1].v
         spI = state.presets[n - 1].i
-        applySetpoints()
+        run(L("Уставка: %.2f В, %.3f А", spV, spI)) { try engine.applyPreset(n) }
     }
 
     func savePreset(_ n: Int) { run { try engine.savePreset(n, v: spV, i: spI) } }
@@ -385,6 +420,25 @@ private func savePanel(_ title: String, _ name: String) -> URL? {
 
     func setBrightness(_ v: Int) { run { try engine.setBrightness(v) } }
     func setVolume(_ v: Int) { run { try engine.setVolume(v) } }
+
+    // ---- functions of our own firmware ---------------------------------------
+
+    func setFuse(_ ms: Int) { run { try engine.setOutputBehaviour(fuse: ms) } }
+    func setRamp(_ ms: Int) { run { try engine.setOutputBehaviour(ramp: ms) } }
+    func setPresetLimits(_ n: Int, ovp: Double, ocp: Double) {
+        run(L("Пороги M%d записаны", n)) { try engine.setPresetLimits(n, ovp: ovp, ocp: ocp) }
+    }
+
+    func saveProgram() { run(L("Программа записана в прибор")) { try engine.saveProgram(prog) } }
+
+    func toggleProgram() {
+        if progRunning { return engine.stopProgram() }
+        do {
+            try engine.startProgram(prog)
+        } catch {
+            alert(error.localizedDescription)
+        }
+    }
 
     // ---- charging ------------------------------------------------------------
 
@@ -398,9 +452,7 @@ private func savePanel(_ title: String, _ name: String) -> URL? {
     }
 
     func autoChargeParams() {
-        let cap = chCap / 1000
-        chI = max(0.01, (cap * chCrate * 100).rounded() / 100)
-        chCut = max(0.01, (cap * chem.cutC * 1000).rounded() / 1000)
+        (chI, chCut) = chem.currents(mAh: chCap, rate: chCrate)
     }
 
     func toggleCharge() {
@@ -436,7 +488,7 @@ private func savePanel(_ title: String, _ name: String) -> URL? {
 
     private func chargeFinished(_ msg: String, _ ok: Bool) {
         charging = false
-        chargeStatus = (ok ? "✅ " : "⚠ ") + msg
+        chargeStatus = (ok ? "✅ " : "⚠︎ ") + msg
         notify(msg)
         NSSound.beep()
     }

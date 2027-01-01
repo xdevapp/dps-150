@@ -1,0 +1,17 @@
+# build outputs
+build/
+target/
+*.o
+*.elf
+*.map
+# prebuilt files live only in release/
+*.bin
+!release/*.bin
+!third_party/**/testdata/*.bin
+# Python
+__pycache__/
+*.pyc
+.venv/
+# local recordings and build settings
+records/
+local.mk

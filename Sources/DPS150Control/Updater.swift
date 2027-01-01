@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Updates from GitHub Releases: a check on launch and on demand, a sheet with
-// the release notes, download and install.
+// the release notes, download and install. The same for the firmware of the device
+// (releases firmware-vX.Y.Z), checked when a device connects.
 // Enabled only if Info.plist has a non-empty DPSUpdateRepo ("owner/repository") —
 // project.yml sets it for the regular build; in the App Store build it is empty
 // (the App Store does the updating there) and `swift run` has no such key.
@@ -10,6 +11,7 @@
 // we open the release page.
 import AppKit
 import DPS150Kit
+import DPSBridgeKit
 import Security
 import SwiftUI
 
@@ -23,7 +25,18 @@ struct Release: Decodable {
     let html_url: String
     let assets: [Asset]
 
-    var version: String { tag_name.hasPrefix("v") ? String(tag_name.dropFirst()) : tag_name }
+    var version: String {
+        for p in [firmwareTagPrefix, "v"] where tag_name.hasPrefix(p) { return String(tag_name.dropFirst(p.count)) }
+        return tag_name
+    }
+
+    // ponytail: GitHub Markdown is shown as text with inline markup (bold, links);
+    // headings and lists stay as "##" and "-". Full rendering — if it becomes a nuisance.
+    var notes: AttributedString {
+        let text = body?.isEmpty == false ? body! : L("Описание релиза не заполнено.")
+        return (try? AttributedString(markdown: text, options: .init(
+            interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text)
+    }
 }
 
 @Observable final class Updater {
@@ -56,6 +69,48 @@ struct Release: Decodable {
                 } else if manual {
                     alert(L("У вас последняя версия (%@).", current))
                 }
+            }
+        }.resume()
+    }
+
+    // ---- firmware of the device -----------------------------------------------
+
+    var firmware: Release?
+    var firmwareLoading = false
+
+    /// Called once per connection. Silent when there is nothing newer, no network, or the device is busy.
+    func checkFirmware(installed: String) {
+        // DPS150_FIRMWARE_URL — as DPS150_UPDATE_URL, for the list of releases.
+        guard let repo, let url = URL(string: ProcessInfo.processInfo.environment["DPS150_FIRMWARE_URL"]
+                                      ?? "https://api.github.com/repos/\(repo)/releases?per_page=100") else { return }
+        URLSession.shared.dataTask(with: url) { data, _, _ in
+            guard let all = data.flatMap({ try? JSONDecoder().decode([Release].self, from: $0) }),
+                  let tag = newerFirmware(tags: all.map(\.tag_name), than: installed),
+                  let rel = all.first(where: { $0.tag_name == tag }), rel.firmwareFile != nil else { return }
+            DispatchQueue.main.async { [self] in
+                let m = AppModel.shared
+                if m.connected, m.state.fwVersion == installed, m.canUpdateFirmware { firmware = rel }
+            }
+        }.resume()
+    }
+
+    func installFirmware(_ rel: Release) {
+        guard let url = rel.firmwareFile else { return }
+        firmwareLoading = true
+        URLSession.shared.dataTask(with: url) { data, _, err in
+            let image = data.flatMap { FirmwareImage($0) }
+            DispatchQueue.main.async { [self] in
+                firmwareLoading = false
+                let m = AppModel.shared
+                guard let image, image.version == rel.version else {
+                    firmware = nil
+                    return alert(L("Не удалось скачать прошивку: %@", err?.localizedDescription ?? L("неожиданный ответ сервера")))
+                }
+                guard m.connected, m.canUpdateFirmware else {
+                    firmware = nil
+                    return alert(FirmwareUpdateError.busy.localizedDescription)
+                }
+                m.install(image) { self.firmware = nil }
             }
         }.resume()
     }
@@ -95,8 +150,11 @@ struct Release: Decodable {
     }
 
     func install(_ rel: Release) {
-        if AppModel.shared.charging {
+        if AppModel.shared.engine.chargeNeedsApp {
             return alert(L("Идёт заряд. Обновите приложение после его окончания."))
+        }
+        if AppModel.shared.updating != nil {
+            return alert(L("Идёт установка прошивки. Обновите приложение после её окончания."))
         }
         guard canInstall, let asset = rel.assets.first(where: { $0.name.hasSuffix(".zip") }),
               let url = URL(string: asset.browser_download_url) else {
@@ -151,6 +209,11 @@ struct Release: Decodable {
     }
 }
 
+private extension Release {
+    /// The image for the DPS-150; the DPS-150P has another one, which must not get into this device.
+    var firmwareFile: URL? { assets.first { $0.name == "DPS-150.bin" }.flatMap { URL(string: $0.browser_download_url) } }
+}
+
 struct UpdateError: LocalizedError {
     var errorDescription: String?
 }
@@ -159,23 +222,15 @@ struct UpdateSheet: View {
     @Bindable var u: Updater
     let rel: Release
 
-    // ponytail: GitHub Markdown is shown as text with inline markup (bold, links);
-    // headings and lists stay as "##" and "-". Full rendering — if it becomes a nuisance.
-    private var notes: AttributedString {
-        let body = rel.body?.isEmpty == false ? rel.body! : L("Описание релиза не заполнено.")
-        return (try? AttributedString(markdown: body, options: .init(
-            interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(body)
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(L("Доступна новая версия %@", rel.version)).font(.title2.bold())
             Text(L("У вас установлена версия %@.", u.current)).foregroundStyle(cDim)
             ScrollView {
-                Text(notes).textSelection(.enabled)
+                Text(rel.notes).textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(10)
             }
-            .background(cPanel, in: RoundedRectangle(cornerRadius: 8))
+            .background(cTile)
             HStack {
                 if u.installing { ProgressView().controlSize(.small); Text("Загрузка и установка…") }
                 Spacer()
@@ -191,5 +246,46 @@ struct UpdateSheet: View {
         }
         .padding(16)
         .frame(width: 560, height: 420)
+        .background(.black)
+        .modifier(AppLook())
+    }
+}
+
+struct FirmwareSheet: View {
+    @Bindable var u: Updater
+    @Bindable var m: AppModel
+    let rel: Release
+    @State private var installed = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(L("Доступна новая прошивка %@", rel.version)).font(.title2.bold())
+            Text(L("В приборе установлена версия %@.", installed)).foregroundStyle(cDim)
+            ScrollView {
+                Text(rel.notes).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(10)
+            }
+            .background(cTile)
+            if let done = m.updating {
+                ProgressView(value: done) { Text("Установка прошивки… Не отключайте кабель") }
+            } else {
+                Text("Перед установкой отключите нагрузку и батарею от выхода. Не отключайте кабель, пока обновление не закончится.")
+                HStack {
+                    if u.firmwareLoading { ProgressView().controlSize(.small); Text("Загрузка прошивки…") }
+                    Spacer()
+                    Button("Позже") { u.firmware = nil }.keyboardShortcut(.cancelAction)
+                    Button("Страница релиза") { URL(string: rel.html_url).map { _ = NSWorkspace.shared.open($0) } }
+                    Button("Установить прошивку") { u.installFirmware(rel) }.keyboardShortcut(.defaultAction)
+                        .disabled(!m.connected || !m.canUpdateFirmware)
+                }
+                .disabled(u.firmwareLoading)
+            }
+        }
+        .padding(16)
+        .frame(width: 560, height: 420)
+        .background(.black)
+        .modifier(AppLook())
+        .onAppear { installed = m.state.fwVersion ?? "—" }
+        .interactiveDismissDisabled(u.firmwareLoading || m.updating != nil)
     }
 }

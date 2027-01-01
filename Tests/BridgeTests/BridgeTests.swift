@@ -182,7 +182,9 @@ import XCTest
         XCTAssertEqual(ack.err, "unknown_op")
     }
 
+    /// The factory firmware: the bridge runs the charge.
     func testChargeProgram() async throws {
+        engine?.connect(emulator: FakeDPS150(fw: "V1.3"))
         let c = try await client()
         var events: [String] = []
         c.onEvent = { events.append($0.code) }
@@ -200,6 +202,56 @@ import XCTest
         XCTAssertTrue(ack.ok)
         try await until(3, "program aborted") { c.program.state == "aborted" && events == ["charge_stopped"] }
         try await until(3, "output off") { !c.state.output }
+    }
+
+    /// Firmware 0.8.0: the device does, and there is nothing to ask about.
+    func testChargeRunByTheDevice() async throws {
+        let c = try await client()
+        try await until(4, "extras in state") { c.state.extras != nil }
+        try await Task.sleep(for: .milliseconds(300))
+        var events: [String] = []
+        c.onEvent = { events.append($0.code) }
+        var ack = await c.startCharge(Program(v: 4.2, i: 0.4, cutoff: 0.08, maxMin: 240))
+        XCTAssertTrue(ack.ok, ack.err ?? "")
+        try await until(3, "running") { c.program.kind == "charge" && c.program.state == "running" && c.state.output }
+        ack = await c.set(v: 5)
+        XCTAssertEqual(ack.err, "program_running")
+        ack = await c.stopProgram()
+        XCTAssertTrue(ack.ok)
+        try await until(3, "stopped") { c.program.state == "aborted" && events == ["charge_stopped"] && !c.state.output }
+    }
+
+    func testStepsAndOutputBehaviour() async throws {
+        let c = try await client()
+        try await until(4, "extras in state") { c.state.extras != nil }
+        var events: [String] = []
+        c.onEvent = { events.append($0.code) }
+        var ack = await c.device(fuse: 1000, ramp: 500)
+        XCTAssertTrue(ack.ok, ack.err ?? "")
+        ack = await c.presetLimits(1, ovp: 4, ocp: 1.2)
+        XCTAssertTrue(ack.ok, ack.err ?? "")
+        try await until(4, "written") { c.state.extras?.fuse == 1000 && c.state.extras?.ramp == 500 && c.state.extras?.cells[0] == [4, 1.2] }
+        ack = await c.device(fuse: 0, ramp: 0)
+        try await until(4, "fuse off") { c.state.extras?.fuse == 0 }
+
+        var p = StepProgram()
+        ack = await c.steps(p, start: true)
+        XCTAssertEqual(ack.err, "bad_value")
+        p.steps = [.init(v: 6, s: 1), .init(v: 0, s: 100)]
+        ack = await c.steps(p, start: true)
+        XCTAssertEqual(ack.err, "need_confirm")
+        p.steps[0].s = 1e300
+        ack = await c.steps(p, start: false)
+        XCTAssertEqual(ack.err, "bad_value")
+        p.steps[0].s = 1
+        ack = await c.steps(p, start: true, confirm: true)
+        XCTAssertTrue(ack.ok, ack.err ?? "")
+        try await until(4, "running") { c.program.kind == "steps" && c.program.state == "running" && c.state.extras?.program == p }
+        ack = await c.set(v: 5)
+        XCTAssertEqual(ack.err, "program_running")
+        ack = await c.stopProgram()
+        XCTAssertTrue(ack.ok)
+        try await until(3, "stopped") { c.program.state == "aborted" && events == ["steps_stopped"] && !c.state.output }
     }
 
     func testReconnect() async throws {

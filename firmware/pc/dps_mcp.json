@@ -1,0 +1,6 @@
+{
+  "max_volts": 12,
+  "max_amps": 1,
+  "max_minutes": 60,
+  "supplies": {}
+}

@@ -30,6 +30,17 @@ SwiftUI, no third-party dependencies, macOS 14+. English and Russian UI
   request to `api.github.com` per launch and sends nothing else.
 - **From source** — see below.
 
+## Open firmware for the device (optional)
+
+[`firmware/`](firmware/README.md) holds an open firmware for the DPS-150 itself, based on
+[dps-150p-open](https://github.com/mykobzar/dps-150p-open): battery charging without a computer, a fuse at the current
+limit, soft start, a program of voltage steps, on-off cycles, English and Russian screens, and keys that keep working
+while USB is connected. The app does not need it and works with the factory firmware.
+
+Version 0.8.0 is early: read [what is tested](firmware/docs/status.md#what-is-tested-in-080) and
+[the risks](firmware/docs/safety.md) first. It is installed from Windows or Linux, not from macOS. The file:
+[firmware/release](firmware/release/README.md).
+
 ## Connecting
 
 Plug the DPS-150 into the Mac through its **micro-USB data port** (the Type-C port
@@ -42,7 +53,7 @@ can try everything, including a full charge.
 
 ## Features
 
-- **Two modes**, switched in the top bar: *Power supply* and *Charger*.
+- **Three modes**, switched in the top bar: *Power supply*, *Charger* and *Program*.
 - **Readings:** large V / A / W, CC/CV mode, protection state, input voltage,
   temperature, output-on time.
 - **Setpoints:** big V and I fields with ▼▲ buttons (step 0.1, with ⌥ 0.01, hold to
@@ -68,22 +79,28 @@ can try everything, including a full charge.
     lost connection, or if no current ever flows;
   - offers to set OVP and OCP slightly above the target voltage and charge current
     as a hardware safeguard; the previous values come back after the charge;
-  - macOS notification with sound when done; the Mac does not sleep while charging.
+  - macOS notification with sound when done; the Mac does not sleep while charging;
+  - with our own firmware 0.8.0 or later the device runs the charge and its stops by itself: it goes on if the app is
+    closed or the cable is pulled.
+- **Functions of our own firmware** (DPS-150 with [firmware](firmware/) 0.6.0 or later): a program of up to 8 voltages
+  with their times, on-off cycles, a fuse at the current limit, soft start, and OVP/OCP of each preset. The device runs
+  the program itself, so it goes on if the app is closed or the cable is pulled. From firmware 0.7.0 on, the app also
+  [installs new versions](firmware/docs/install.md#update-from-the-mac-app) over the same cable.
 - **Protections:** OVP, OCP, OPP, OTP, LVP — read and write, on the charger screen
   and in Settings (⌘,). When you set a voltage above the OVP threshold by hand, OVP moves up
   with it (1 V above, 30 V at most); it never moves down by itself.
 - **Device** (in Settings): model and versions, output limits, brightness, volume.
 - **Bridge mode** (Settings → Bridge, experimental): the Mac shares the device on the
   local network so that the iPad and iPhone app in `ios/` can show and control it — large readouts,
-  output and emergency STOP, setpoints, presets, plot. Pair by scanning the QR code;
+  output and emergency STOP, setpoints, presets, battery charging, the program of the device, plot. Pair by scanning the QR code;
   unpaired clients can only watch. The app can be paired with several bridges and stays
   connected to all of them: switch in the header, alarms arrive from every one. All automation and safety stops stay on the Mac.
   Soft limits set there cannot be exceeded by any client or by a charge.
 
 ## ⚠ Safety
 
-This app switches a power supply that may have lithium cells attached. Charging
-stops are implemented **in software**: if the app or the Mac hangs, only the
+This app switches a power supply that may have lithium cells attached. With the
+factory firmware, charging stops are implemented **in software**: if the app or the Mac hangs, only the
 device's own OVP/OCP protect the cell — set them before charging. Check the cell
 chemistry tab and the profile (the wrong one overcharges the battery), never leave a charging cell unattended,
 and use the app at your own risk. Lead-acid and NiMH charging has so far been
@@ -169,3 +186,9 @@ This program is free software: you can redistribute it and/or modify it under th
 terms of the GNU General Public License as published by the Free Software
 Foundation, either version 3 of the License, or (at your option) any later version.
 It is distributed WITHOUT ANY WARRANTY; see [LICENSE](LICENSE) for details.
+
+The apps carry the font Ubuntu Condensed (© 2010, 2011 Canonical Ltd.) under the
+[Ubuntu Font Licence 1.0](Sources/DPSBridgeKit/Fonts/Ubuntu-LICENCE.txt).
+
+The folder `firmware/` is under other licences: MIT for its own code, © 2026 Mykola Kobzar and contributors, see
+[firmware/LICENSE](firmware/LICENSE) and [firmware/THIRD_PARTY.md](firmware/THIRD_PARTY.md).

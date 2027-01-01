@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 250" width="700" height="250" role="img" aria-label="The six keys and the knob with the names used in the documentation">
+<style>text{font-family:Helvetica,Arial,sans-serif;fill:#1f2328}.t{font-size:17px;font-weight:bold}.h{font-size:14px;font-weight:bold}.s{font-size:13px}.n{font-size:12px;fill:#57606a}.m{font-family:Menlo,Consolas,monospace;font-size:12px}</style>
+<rect width="700" height="250" rx="8" fill="#f6f8fa"/>
+<text x="20" y="30" class="t">Keys and knob: names used on the screen and in these pages</text>
+<g fill="#ffffff" stroke="#1f2328" stroke-width="1.5">
+<rect x="30" y="60" width="80" height="56" rx="8"/><rect x="125" y="60" width="80" height="56" rx="8"/><rect x="220" y="60" width="80" height="56" rx="8"/>
+<rect x="315" y="60" width="80" height="56" rx="8"/><rect x="410" y="60" width="80" height="56" rx="8"/><rect x="505" y="60" width="80" height="56" rx="8"/>
+<circle cx="640" cy="88" r="32"/>
+</g>
+<circle cx="640" cy="88" r="20" fill="none" stroke="#1f2328" stroke-width="1.5"/>
+<g class="t" text-anchor="middle"><text x="70" y="94">Home</text><text x="165" y="94">M</text><text x="260" y="94">&lt;</text><text x="355" y="94">&gt;</text><text x="450" y="94">&#8646;</text><text x="545" y="94">RUN</text></g>
+<g class="s" text-anchor="middle">
+<text x="70" y="140">menu,</text><text x="70" y="157">done</text>
+<text x="165" y="140">memory</text><text x="165" y="157">cells</text>
+<text x="260" y="140">digit or</text><text x="260" y="157">page left</text>
+<text x="355" y="140">digit or</text><text x="355" y="157">page right</text>
+<text x="450" y="140">set, next,</text><text x="450" y="157">select</text>
+<text x="545" y="140">output</text><text x="545" y="157">on / off</text>
+<text x="640" y="140">knob:</text><text x="640" y="157">change value</text></g>
+<g class="m" text-anchor="middle"><text x="70" y="190">PB3</text><text x="165" y="190">PB4</text><text x="260" y="190">PB5</text><text x="355" y="190">PB13</text><text x="450" y="190">PB7</text><text x="545" y="190">PC15</text><text x="640" y="190">PC13, PC14</text></g>
+<text x="20" y="214" class="n">Third row: the microcontroller pin of each key (pressed = low).</text>
+<text x="20" y="234" class="n">Schematic: the drawing shows the names, not the places of the keys on the front panel.</text>
+</svg>

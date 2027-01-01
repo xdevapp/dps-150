@@ -12,25 +12,6 @@ func L(_ key: String, _ args: CVarArg...) -> String {
 
 func fmt(_ v: Double?, _ dec: Int) -> String { v.map { String(format: "%.\(dec)f", $0) } ?? "—" }
 
-extension Color {
-    init(hex: UInt32) {
-        self.init(red: Double(hex >> 16 & 0xFF) / 255, green: Double(hex >> 8 & 0xFF) / 255,
-                  blue: Double(hex & 0xFF) / 255)
-    }
-}
-
-// the same palette as the Mac app
-let cV = Color(hex: 0xf5c542)
-let cI = Color(hex: 0x38c6f4)
-let cP = Color(hex: 0xe86bd8)
-let cOK = Color(hex: 0x3ecf6e)
-let cBad = Color(hex: 0xff5a5a)
-let cDim = Color(hex: 0x8a8f98)
-let cOff = Color(hex: 0x2a2d33)
-let cPanel = Color(hex: 0x15171b)
-let cStop = Color(hex: 0xc0392b)
-let cGo = Color(hex: 0x2e7d4f)
-
 /// The saved bridges (pairing links, one per line) live in the Keychain.
 enum Keychain {
     private static let base: [CFString: Any] = [kSecClass: kSecClassGenericPassword,
@@ -258,6 +239,9 @@ enum Keychain {
         case "link_lost": L("Мост потерял связь с прибором") + "\n" + e.msg
         case "charge_aborted": L("Заряд прерван") + "\n" + e.msg
         case "charge_stopped": L("Заряд остановлен")
+        case "fuse": L("Сработал предохранитель прибора: выход выключен")
+        case "steps_done": L("Программа выполнена")
+        case "steps_aborted": L("Программа прервана") + "\n" + e.msg
         default: e.msg
         }
     }
@@ -268,7 +252,10 @@ enum Keychain {
         case "offline": L("Нет связи с мостом")
         case "not_connected": L("Мост не подключён к прибору")
         case "limit": L("Выше мягкого лимита или пределов прибора")
-        case "program_running": L("Идёт заряд — ручное управление заблокировано")
+        case "program_running": L("Идёт заряд или программа — ручное управление заблокировано")
+        case "output_on": L("Сначала выключите выход")
+        case "fuse_on": L("Включён предохранитель прибора: он прервёт заряд. Выключите его в настройках")
+        case "unsupported", "unknown_op": L("Мост или прошивка прибора этого не умеют: обновите их")
         default: a.msg ?? a.err ?? L("Команда не выполнена")
         }
     }
@@ -280,6 +267,7 @@ enum Keychain {
     var body: some Scene {
         WindowGroup {
             RootView(app: app)
+                .font(.ui(.body)).tint(cAccent)   // the look of the device, see Theme.swift
                 .preferredColorScheme(.dark)
                 .onOpenURL { url in
                     if let a = BridgeAddress(link: url.absoluteString) { app.pair(a) }
