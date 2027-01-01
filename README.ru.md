@@ -174,6 +174,8 @@ Issues и pull request'ы приветствуются; по остальным 
 
 © 2026 Alexey Pazyuk <dev@pazyuk.com>. GNU General Public License версии 3 или (на ваш выбор) более
 поздней — см. [LICENSE](LICENSE). Программа распространяется БЕЗ КАКИХ-ЛИБО ГАРАНТИЙ.
+В приложения вложен шрифт Ubuntu Condensed (© 2010, 2011 Canonical Ltd.) под
+[Ubuntu Font Licence 1.0](Sources/DPSBridgeKit/Fonts/Ubuntu-LICENCE.txt).
 
 У папки `firmware/` другие лицензии: её собственный код под MIT, © 2026 Mykola Kobzar и участники, см.
 [firmware/LICENSE](firmware/LICENSE) и [firmware/THIRD_PARTY.md](firmware/THIRD_PARTY.md).

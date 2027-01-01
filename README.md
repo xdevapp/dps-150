@@ -184,5 +184,8 @@ terms of the GNU General Public License as published by the Free Software
 Foundation, either version 3 of the License, or (at your option) any later version.
 It is distributed WITHOUT ANY WARRANTY; see [LICENSE](LICENSE) for details.
 
+The apps carry the font Ubuntu Condensed (© 2010, 2011 Canonical Ltd.) under the
+[Ubuntu Font Licence 1.0](Sources/DPSBridgeKit/Fonts/Ubuntu-LICENCE.txt).
+
 The folder `firmware/` is under other licences: MIT for its own code, © 2026 Mykola Kobzar and contributors, see
 [firmware/LICENSE](firmware/LICENSE) and [firmware/THIRD_PARTY.md](firmware/THIRD_PARTY.md).

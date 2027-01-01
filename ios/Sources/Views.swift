@@ -306,7 +306,7 @@ struct ConsoleView: View {
     /// A program in its pause: the output is off and will come back by itself.
     private var panel: (state: PanelState, title: String) {
         guard live else { return (.off, "—") }
-        if let p = s.protection, !p.isEmpty { return (.fault, "⚠ " + p) }
+        if let p = s.protection, !p.isEmpty { return (.fault, "⚠︎ " + p) }
         let running = c.program.state == "running"
         if running && c.program.kind != "steps" { return (.charge, L("ЗАРЯД")) }
         if s.output { return (.on, L("ВКЛ")) }

@@ -321,7 +321,7 @@ struct ContentView: View {
     private var fault: String? { s.protection.flatMap { $0.isEmpty ? nil : $0 } }
 
     private var panel: (state: PanelState, title: String) {
-        if let fault { return (.fault, "⚠ " + fault) }
+        if let fault { return (.fault, "⚠︎ " + fault) }
         if m.charging { return (.charge, L("ЗАРЯД")) }
         if s.outputOn { return (.on, L("ВКЛ")) }
         return m.progRunning ? (.pause, L("ПАУЗА")) : (.off, L("ВЫКЛ"))
@@ -331,7 +331,7 @@ struct ContentView: View {
         MainPanel(panel.state, title: panel.title, mode: s.outputOn ? s.mode ?? "" : "",
                   notes: ["OVP " + fmt(s.ovp, 2, "В"), "OCP " + fmt(s.ocp, 2, "А"),
                           m.outOnSince.map { fmtDur(monotonic() - $0) } ?? "00:00"],
-                  volts: fmt(s.outVoltage, 3), amps: fmt(s.outCurrent, 3), digits: 64)
+                  volts: fmt(s.outVoltage, 3), amps: fmt(s.outCurrent, 3), digits: 70)
             .fixedSize(horizontal: false, vertical: true)
         HStack(spacing: tileGap) {
             Tile(L("Уст. V"), fmt(s.setVoltage, 2, "В"))
@@ -395,7 +395,7 @@ struct ContentView: View {
 
     /// Everything here is done by the device itself: the app writes the program and presses start.
     @ViewBuilder private var programControls: some View {
-        bigKey(m.progRunning ? L("■ Остановить программу") : L("▶ Запустить программу"), stop: m.progRunning) { m.toggleProgram() }
+        bigKey(m.progRunning ? L("■ Остановить программу") : L("▶︎ Запустить программу"), stop: m.progRunning) { m.toggleProgram() }
         .disabled(m.extras == nil || m.charging)
         Text(m.progStatus).font(.ui(17)).frame(maxWidth: .infinity, alignment: .leading)
         Text("Программу выполняет сам прибор: она продолжится, даже если закрыть приложение или вынуть кабель. Остановить её можно здесь или кнопкой RUN на приборе. Ток ограничен текущей уставкой тока. Во время паузы выход выключен, но включится сам.")
@@ -519,11 +519,11 @@ struct ContentView: View {
     }
 
     @ViewBuilder private var chargeControls: some View {
-        bigKey(m.charging ? L("■ Остановить заряд") : L("▶ Начать заряд"), stop: m.charging) { m.toggleCharge() }
+        bigKey(m.charging ? L("■ Остановить заряд") : L("▶︎ Начать заряд"), stop: m.charging) { m.toggleCharge() }
         .disabled(!m.connected)
         Text(m.chargeStatus).font(.ui(17)).frame(maxWidth: .infinity, alignment: .leading)
         if m.chem.experimental {
-            Text("⚠ Экспериментально: эта химия проверена только на эмуляторе, не на реальном аккумуляторе. Не отходите от аккумулятора во время заряда.")
+            Text("⚠︎ Экспериментально: эта химия проверена только на эмуляторе, не на реальном аккумуляторе. Не отходите от аккумулятора во время заряда.")
                 .font(.ui(14)).foregroundStyle(cPause)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The look of the apps, taken from the screens of our firmware (firmware/images): flat square
 // tiles on black, a condensed face, and one big panel whose colour says what the output does.
+import CoreText
 import SwiftUI
 
 public extension Color {
@@ -30,10 +31,27 @@ public let tileGap: CGFloat = 4
 
 public extension Font {
     /// The face of the device's screens: condensed, regular weight, size does the emphasis.
-    static func ui(_ size: CGFloat) -> Font { .system(size: size).width(.condensed) }
+    static func ui(_ size: CGFloat) -> Font {
+        hasFace ? .custom(face, fixedSize: size) : .system(size: size).width(.condensed)
+    }
     /// The same, following the text size of the system settings.
-    static func ui(_ style: TextStyle) -> Font { .system(style).width(.condensed) }
+    static func ui(_ style: TextStyle) -> Font {
+        hasFace ? .custom(face, size: points[style] ?? 17, relativeTo: style) : .system(style).width(.condensed)
+    }
 }
+
+/// The face the firmware's raster fonts are made from; its licence lies next to it.
+private let face = "UbuntuCondensed-Regular"
+/// It has no ▶ and ⚠: in the strings they carry U+FE0E, or iOS would draw them as colour emoji.
+/// Registered from the package's own resources, so both apps and `swift run` get it alike.
+private let hasFace: Bool = {
+    guard let url = Bundle.module.url(forResource: face, withExtension: "ttf", subdirectory: "Fonts") else { return false }
+    return CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+}()
+/// Sizes of the text styles at the default setting of iOS; the face looks smaller than the system's.
+private let points: [Font.TextStyle: CGFloat] = [
+    .title: 30, .title2: 24, .title3: 22, .headline: 19, .body: 19, .callout: 18, .subheadline: 17, .caption: 14, .caption2: 13,
+]
 
 /// What the main panel says with its colour, as on the device.
 public enum PanelState {
@@ -191,7 +209,7 @@ public struct TileGroupStyle: GroupBoxStyle {
     public init() {}
     public func makeBody(configuration c: Configuration) -> some View {
         VStack(spacing: tileGap) {
-            c.label.font(.ui(15)).lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(cDim)
+            c.label.font(.ui(15)).lineLimit(1).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true).foregroundStyle(cDim)
                 .padding(.horizontal, 8).padding(.vertical, 4)
                 .frame(maxWidth: .infinity, alignment: .leading).background(cTile)
             c.content.padding(4).frame(maxWidth: .infinity).background(cTile).environment(\.keyFill, .black)

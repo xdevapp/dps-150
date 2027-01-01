@@ -102,7 +102,7 @@
 "Таймаут" = "Timeout";
 "мин" = "min";
 "■ Остановить заряд" = "■ Stop charging";
-"▶ Начать заряд" = "▶ Start charging";
+"▶︎ Начать заряд" = "▶︎ Start charging";
 "Как это работает: блок сам держит ток (CC), а у конечного напряжения переходит в CV, и ток начинает падать. Когда в CV ток держится ниже порога 10 с, выход выключается и приходит уведомление. Аварийный стоп — при срабатывании защиты, напряжении выше цели на 0.15 В, по таймауту и при потере связи. На время заряда Mac не засыпает." = "How it works: the supply holds the current by itself (CC), switches to CV at the target voltage, and the current starts to fall. Once the CV current stays below the cutoff for 10 s, the output is switched off and you get a notification. Emergency stop: on a tripped protection, voltage 0.15 V above target, timeout, or lost connection. The Mac will not sleep while charging.";
 "OVP — перенапряжение выхода" = "OVP — output overvoltage";
 "OCP — перегрузка по току" = "OCP — overcurrent";
@@ -139,10 +139,10 @@
 "шт." = "pcs";
 "Предел напряжения" = "Voltage limit";
 "Стоп по ёмкости (150 %)" = "Capacity stop (150%)";
-"⚠ Одна Li-ion банка, не выше 4.2 В. Сборки из нескольких банок — только с платой балансировки. LiFePO4 заряжайте на своей вкладке." = "⚠ A single Li-ion cell, no higher than 4.2 V. Multi-cell packs only with a balancing board. Charge LiFePO4 on its own tab.";
-"⚠ Одна LiFePO4 (IFR) банка, не выше 3.65 В. Сборки из нескольких банок — только с платой балансировки." = "⚠ A single LiFePO4 (IFR) cell, no higher than 3.65 V. Multi-cell packs only with a balancing board.";
-"⚠ NiMH не заряжают по CC/CV. Здесь — стандартный медленный заряд током 0.1C: стоп по набранной ёмкости (150 %) и по таймеру. Ставьте на заряд разряженные банки — счёт идёт от нуля. Быстрый заряд с −ΔV не поддерживается." = "⚠ NiMH is not charged by CC/CV. This is the standard slow charge at 0.1C: it stops on delivered capacity (150%) and on the timer. Start with discharged cells — counting starts from zero. Fast charging with −ΔV detection is not supported.";
-"⚠ Свинцовые 6 и 12 В (AGM, гелевые, с жидким электролитом). Заряжайте в проветриваемом месте. Входное напряжение прибора должно быть выше конечного. После отсечки выход выключается, поддерживающего заряда нет." = "⚠ 6 V and 12 V lead-acid (AGM, gel, flooded). Charge in a ventilated place. The supply's input voltage must be higher than the target. After the cutoff the output is switched off; there is no float charge.";
+"⚠︎ Одна Li-ion банка, не выше 4.2 В. Сборки из нескольких банок — только с платой балансировки. LiFePO4 заряжайте на своей вкладке." = "⚠︎ A single Li-ion cell, no higher than 4.2 V. Multi-cell packs only with a balancing board. Charge LiFePO4 on its own tab.";
+"⚠︎ Одна LiFePO4 (IFR) банка, не выше 3.65 В. Сборки из нескольких банок — только с платой балансировки." = "⚠︎ A single LiFePO4 (IFR) cell, no higher than 3.65 V. Multi-cell packs only with a balancing board.";
+"⚠︎ NiMH не заряжают по CC/CV. Здесь — стандартный медленный заряд током 0.1C: стоп по набранной ёмкости (150 %) и по таймеру. Ставьте на заряд разряженные банки — счёт идёт от нуля. Быстрый заряд с −ΔV не поддерживается." = "⚠︎ NiMH is not charged by CC/CV. This is the standard slow charge at 0.1C: it stops on delivered capacity (150%) and on the timer. Start with discharged cells — counting starts from zero. Fast charging with −ΔV detection is not supported.";
+"⚠︎ Свинцовые 6 и 12 В (AGM, гелевые, с жидким электролитом). Заряжайте в проветриваемом месте. Входное напряжение прибора должно быть выше конечного. После отсечки выход выключается, поддерживающего заряда нет." = "⚠︎ 6 V and 12 V lead-acid (AGM, gel, flooded). Charge in a ventilated place. The supply's input voltage must be higher than the target. After the cutoff the output is switched off; there is no float charge.";
 "Перед стартом приложение предложит выставить OVP и OCP чуть выше конечного напряжения и тока заряда — это аппаратная страховка, если программа зависнет. После заряда прежние значения вернутся сами." = "Before starting, the app offers to set OVP and OCP slightly above the target voltage and the charge current — a hardware safeguard in case the app hangs. After the charge the previous values come back by themselves.";
 "Не удалось проверить обновления: %@" = "Could not check for updates: %@";
 "неожиданный ответ сервера" = "unexpected server response";
@@ -163,7 +163,7 @@
 "Проверить обновления…" = "Check for Updates…";
 "Приложение" = "Application";
 "Версия" = "Version";
-"⚠ Экспериментально: эта химия проверена только на эмуляторе, не на реальном аккумуляторе. Не отходите от аккумулятора во время заряда." = "⚠ Experimental: this chemistry has been tested only against the emulator, never on a real battery. Stay next to the battery while it charges.";
+"⚠︎ Экспериментально: эта химия проверена только на эмуляторе, не на реальном аккумуляторе. Не отходите от аккумулятора во время заряда." = "⚠︎ Experimental: this chemistry has been tested only against the emulator, never on a real battery. Stay next to the battery while it charges.";
 "Аварийный стоп" = "Emergency stop";
 "Прибор не подключён" = "Device not connected";
 "Значение выше мягкого лимита" = "Value is above the soft limit";
@@ -216,7 +216,7 @@
 "Программа" = "Program";
 "ПАУЗА" = "PAUSE";
 "■ Остановить программу" = "■ Stop the program";
-"▶ Запустить программу" = "▶ Start the program";
+"▶︎ Запустить программу" = "▶︎ Start the program";
 "Программу выполняет сам прибор: она продолжится, даже если закрыть приложение или вынуть кабель. Остановить её можно здесь или кнопкой RUN на приборе. Ток ограничен текущей уставкой тока. Во время паузы выход выключен, но включится сам." = "The device runs the program itself: it goes on even if the app is closed or the cable is pulled. Stop it here or with the RUN key on the device. The current is limited by the present current setpoint. In a pause the output is off but will come on by itself.";
 "с" = "s";
 "0 — до остановки" = "0 — until stopped";

@@ -271,7 +271,7 @@ private func savePanel(_ title: String, _ name: String) -> URL? {
             progStatus = s
         case .programFinished(let msg, let ok, let byUser):
             progRunning = false
-            progStatus = (ok ? "✅ " : "⚠ ") + msg
+            progStatus = (ok ? "✅ " : "⚠︎ ") + msg
             if !byUser { notify(msg) }
         case .fuse:
             status = L("Сработал предохранитель прибора: выход выключен")
@@ -437,7 +437,7 @@ private func savePanel(_ title: String, _ name: String) -> URL? {
 
     private func chargeFinished(_ msg: String, _ ok: Bool) {
         charging = false
-        chargeStatus = (ok ? "✅ " : "⚠ ") + msg
+        chargeStatus = (ok ? "✅ " : "⚠︎ ") + msg
         notify(msg)
         NSSound.beep()
     }

@@ -123,7 +123,7 @@ struct ChargeView: View {
 
     private var question: String {
         let what = L("До %@ В током %@ А. Проверьте, что аккумулятор подключён к выходу с верной полярностью.", fmt(v, 2), fmt(i, 3))
-        return v > normV + 0.05 ? L("⚠ %@ В выше нормы для выбранного профиля (%@ В).", fmt(v, 2), fmt(normV, 2)) + "\n" + what : what
+        return v > normV + 0.05 ? L("⚠︎ %@ В выше нормы для выбранного профиля (%@ В).", fmt(v, 2), fmt(normV, 2)) + "\n" + what : what
     }
 
     var body: some View {
@@ -180,7 +180,7 @@ struct ChargeView: View {
             }
         } footer: {
             if chem.experimental {
-                Text("⚠ Экспериментально: эта химия проверена только на эмуляторе, не на реальном аккумуляторе. Не отходите от аккумулятора во время заряда.")
+                Text("⚠︎ Экспериментально: эта химия проверена только на эмуляторе, не на реальном аккумуляторе. Не отходите от аккумулятора во время заряда.")
                     .foregroundStyle(cPause)
             }
         }
@@ -193,7 +193,7 @@ struct ChargeView: View {
             Text(LocalizedStringKey(chem.note))
         }
         Section {
-            StartButton(title: "▶ Начать заряд") { ask = true }
+            StartButton(title: "▶︎ Начать заряд") { ask = true }
                 .disabled(c.link != .online || !c.state.connected)
         } footer: {
             Text("Заряд ведёт мост: он сам остановит его, даже если закрыть это приложение.")
@@ -282,7 +282,7 @@ struct ProgramView: View {
             }
         }
         Section {
-            StartButton(title: "▶ Запустить программу") { ask = true }
+            StartButton(title: "▶︎ Запустить программу") { ask = true }
                 .disabled(p.top(setpoint: vset) <= 0 || c.link != .online || !c.state.connected)
         }
         Section {
