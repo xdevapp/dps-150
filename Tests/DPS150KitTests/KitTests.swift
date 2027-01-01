@@ -443,4 +443,12 @@ final class KitTests: XCTestCase {
         XCTAssertFalse(e.isConnected)
         XCTAssertFalse(e.isCharging)
     }
+
+    /// The emulator may tick once more after the client closed its end: that must not kill the app.
+    func testEmulatorOutlivesItsClient() {
+        let fake = FakeDPS150()
+        Darwin.close(fake.clientFD)
+        Thread.sleep(forTimeInterval: 1.2)
+        fake.close()
+    }
 }

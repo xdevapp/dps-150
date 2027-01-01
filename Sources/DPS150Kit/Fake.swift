@@ -53,6 +53,9 @@ public final class FakeDPS150 {
         precondition(socketpair(AF_UNIX, SOCK_STREAM, 0, &fds) == 0, "socketpair")
         master = fds[0]
         clientFD = fds[1]
+        // Either end may still write after the other has closed: an error then, not a SIGPIPE that kills the app.
+        var on: Int32 = 1
+        for fd in fds { setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size)) }
         _ = fcntl(master, F_SETFL, fcntl(master, F_GETFL) | O_NONBLOCK)
         self.speedup = speedup
         self.fw = fw
